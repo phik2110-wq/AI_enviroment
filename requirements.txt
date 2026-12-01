@@ -1,0 +1,8 @@
+streamlit>=1.40
+requests
+Pillow
+folium
+streamlit-folium
+pandas
+openpyxl
+streamlit-js-eval
