@@ -16,7 +16,7 @@ from .db import (
 )
 from .images import hash_distance, prepare_image
 from .security import log_action
-from .utils import haversine_m, report_code
+from .utils import VN_TZ, haversine_m, parse_iso_datetime, report_code
 
 AI_AUTO_RETRY_LIMIT = 3
 PENDING_AI_GRACE_SECONDS = 120
@@ -26,17 +26,21 @@ NEARBY_RADIUS_M = 30
 SLA_HOURS = 48
 
 # Các cột thêm bởi file upgrade_schema.sql; thiếu cột thì app vẫn chạy bình thường.
-OPTIONAL_REPORT_COLUMNS = ("code", "image_hash", "waste_category", "urgency", "ai_feedback", "claimed_at")
+OPTIONAL_REPORT_COLUMNS = ("code", "image_hash", "waste_category", "urgency", "ai_feedback", "claimed_at",
+                           "user_id", "reporter_username")
 
 
 # ---------------- Đọc / ghi báo cáo ----------------
 
-def insert_report(reporter_name, image_path, description, location, latitude, longitude, image_hash=None):
+def insert_report(reporter_name, image_path, description, location, latitude, longitude,
+                  image_hash=None, user_id=None, reporter_username=None):
     report_id = str(uuid.uuid4())
     row = {
         "id": report_id,
         "code": report_code(report_id),
         "reporter_name": reporter_name,
+        "user_id": user_id,
+        "reporter_username": (reporter_username or "").lower() or None,
         "image_path": image_path,
         "description": description,
         "location": location,
@@ -46,7 +50,8 @@ def insert_report(reporter_name, image_path, description, location, latitude, lo
         "image_hash": image_hash,
         "created_at": datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds"),
     }
-    sb_insert_safe("reports", row, optional_keys=("code", "image_hash"), return_rows=False)
+    sb_insert_safe("reports", row, optional_keys=("code", "image_hash", "user_id", "reporter_username"),
+                   return_rows=False)
     return report_id
 
 
@@ -245,11 +250,6 @@ def process_report_ai(report_id, prepared=None):
         status = save_ai_result(report_id, parsed, raw_ai)
 
         if status == "Đã duyệt":
-            row = row or get_report(report_id)
-            try:
-                add_user_points((row or {}).get("reporter_name") or "Ẩn danh", 5)
-            except Exception:
-                pass  # bảng xếp hạng được tính trực tiếp từ bảng reports
             notify_telegram(f"🆕 Báo cáo mới #{report_code(report_id)} đã duyệt, đang chờ đội dọn dẹp.")
         return status
     except Exception as exc:
@@ -337,3 +337,50 @@ def sla_warning(row):
         return ""
     hours = (datetime.datetime.now(datetime.timezone.utc) - dt).total_seconds() / 3600
     return f"⏰ Quá hạn xử lý {int(hours - SLA_HOURS)} giờ (hạn {SLA_HOURS} giờ)" if hours > SLA_HOURS else ""
+
+
+# ---------------- Điểm thưởng theo tài khoản ----------------
+
+POINTS_PER_REPORT = 5
+POINTS_PER_CLEANUP = 10
+DAILY_SCORING_CAP = 10   # mỗi tài khoản chỉ được tính điểm tối đa 10 báo cáo hợp lệ / ngày
+SCORING_STATUSES = {"Đã duyệt", "Đang dọn", "Đã dọn"}
+
+
+def user_scores(rows):
+    """Tính điểm theo tài khoản từ danh sách báo cáo. Trả {username: {name, reports, points}}.
+    Chỉ tính báo cáo gắn với tài khoản; mỗi ngày tối đa DAILY_SCORING_CAP báo cáo được tính điểm."""
+    per_day, display = {}, {}
+    for r in rows:
+        uname = str(r.get("reporter_username") or "").strip().lower()
+        if not uname or r.get("status") not in SCORING_STATUSES:
+            continue
+        dt = parse_iso_datetime(r.get("created_at"))
+        day = dt.astimezone(VN_TZ).date() if dt else None
+        per_day[(uname, day)] = per_day.get((uname, day), 0) + 1
+        display[uname] = r.get("reporter_name") or uname
+    scores = {}
+    for (uname, _day), count in per_day.items():
+        counted = min(count, DAILY_SCORING_CAP)
+        entry = scores.setdefault(uname, {"name": display[uname], "reports": 0, "points": 0})
+        entry["reports"] += counted
+        entry["points"] += counted * POINTS_PER_REPORT
+    return scores
+
+
+@st.cache_data(ttl=20, show_spinner=False)
+def cached_user_reports(username):
+    """Báo cáo của một tài khoản (cache 20 giây)."""
+    try:
+        return sb_select("reports", {
+            "select": "id,code,status,created_at,reporter_name,reporter_username,location,description",
+            "reporter_username": f"eq.{str(username).lower()}",
+            "order": "created_at.desc",
+            "limit": "1000",
+        })
+    except Exception:
+        return []
+
+
+def user_points(username):
+    return user_scores(cached_user_reports(username)).get(str(username).lower(), {}).get("points", 0)

@@ -4,6 +4,7 @@ import uuid
 import streamlit as st
 from streamlit_folium import st_folium
 
+from ..accounts import current_user
 from ..config import DEFAULT_LAT, DEFAULT_LNG, MAX_IMAGE_MB, SERVICE_BOUNDS
 from ..db import storage_delete, storage_upload
 from ..images import exif_gps, image_dhash, prepare_image
@@ -28,7 +29,7 @@ def in_service_area(lat, lng):
     return a <= lat <= b and c <= lng <= d
 
 
-def submit_report(name, uploaded, description, location, latitude, longitude):
+def submit_report(user, uploaded, description, location, latitude, longitude):
     """Kiểm tra chống spam/trùng, lưu ảnh + bản ghi rồi chạy AI nền."""
     if not in_service_area(latitude, longitude):
         st.error("📍 Vị trí nằm ngoài khu vực Biên Hòa / Đồng Nai. Vui lòng chọn lại trên bản đồ.")
@@ -59,7 +60,9 @@ def submit_report(name, uploaded, description, location, latitude, longitude):
         try:
             # Chỉ sau khi ảnh đã nằm trên Storage bền vững mới ghi bản ghi DB.
             report_id = insert_report(
-                reporter_name=name.strip() or "Ẩn danh",
+                reporter_name=user["display_name"],
+                user_id=user["id"],
+                reporter_username=user["username"],
                 image_path=image_path,
                 description=description.strip(),
                 location=location.strip(),
@@ -88,7 +91,8 @@ def page_report():
     st.caption("Vui lòng điền đầy đủ các mục có dấu * trước khi gửi.")
 
     with st.container(border=True):
-        name = st.text_input("Tên người báo cáo *", placeholder="Nhập tên hoặc biệt danh")
+        user = current_user()
+        st.info(f"👤 Đang đăng nhập: **{user['display_name']}**. Báo cáo hợp lệ sẽ được cộng điểm vào tài khoản này.")
         uploaded = st.file_uploader(
             "Ảnh hiện trường *", type=["jpg", "jpeg", "png", "webp"],
             help=f"Tối đa {MAX_IMAGE_MB} MB.",
@@ -131,8 +135,6 @@ def page_report():
         return
 
     missing = []
-    if not name.strip():
-        missing.append("Tên người báo cáo")
     if not uploaded:
         missing.append("Ảnh hiện trường")
     if len(description.strip()) < 10 or looks_like_gibberish(description, 8):
@@ -145,4 +147,4 @@ def page_report():
         st.error("⚠️ Vui lòng điền đủ thông tin trước khi gửi. Còn thiếu:\n\n" + "\n".join(f"- {m}" for m in missing))
         return
 
-    submit_report(name, uploaded, description, location, latitude, longitude)
+    submit_report(user, uploaded, description, location, latitude, longitude)

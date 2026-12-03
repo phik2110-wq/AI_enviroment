@@ -9,10 +9,8 @@ from urllib.parse import quote
 import requests
 import streamlit as st
 
-from .config import (
-    SPAM_RETENTION_DAYS, SUPABASE_BUCKET, SUPABASE_KEY, SUPABASE_SECRET_KEY,
-    SUPABASE_SERVICE_ROLE_KEY, SUPABASE_URL,
-)
+from . import config as cfg
+from .config import SPAM_RETENTION_DAYS
 
 
 @st.cache_resource
@@ -25,11 +23,11 @@ def _http():
 
 
 def supabase_configured():
-    return bool(SUPABASE_URL and SUPABASE_KEY)
+    return bool(cfg.SUPABASE_URL and cfg.SUPABASE_KEY)
 
 
 def supabase_server_key_configured():
-    return bool(SUPABASE_URL and (SUPABASE_SERVICE_ROLE_KEY or SUPABASE_SECRET_KEY))
+    return bool(cfg.SUPABASE_URL and (cfg.SUPABASE_SERVICE_ROLE_KEY or cfg.SUPABASE_SECRET_KEY))
 
 
 def _headers(extra=None):
@@ -38,8 +36,8 @@ def _headers(extra=None):
             "Chưa cấu hình SUPABASE_URL và SUPABASE_SERVICE_ROLE_KEY (hoặc SUPABASE_SECRET_KEY)."
         )
     headers = {
-        "apikey": SUPABASE_KEY,
-        "Authorization": f"Bearer {SUPABASE_KEY}",
+        "apikey": cfg.SUPABASE_KEY,
+        "Authorization": f"Bearer {cfg.SUPABASE_KEY}",
         "Content-Type": "application/json",
     }
     if extra:
@@ -72,7 +70,7 @@ def _request(method, url, **kwargs):
 
 
 def _table_url(table):
-    return f"{SUPABASE_URL}/rest/v1/{table}"
+    return f"{cfg.SUPABASE_URL}/rest/v1/{table}"
 
 
 def sb_select(table, params=None):
@@ -132,7 +130,7 @@ def storage_upload(image_bytes: bytes, path: str):
             "Supabase đang dùng key công khai/anon nên Storage bị RLS chặn. "
             "Hãy thêm SUPABASE_SECRET_KEY (sb_secret_...) hoặc SUPABASE_SERVICE_ROLE_KEY vào Streamlit Secrets."
         )
-    url = f"{SUPABASE_URL}/storage/v1/object/{SUPABASE_BUCKET}/{path.lstrip('/')}"
+    url = f"{cfg.SUPABASE_URL}/storage/v1/object/{cfg.SUPABASE_BUCKET}/{path.lstrip('/')}"
     headers = _headers({"Content-Type": "image/jpeg", "x-upsert": "false", "Cache-Control": "31536000"})
     try:
         response = _http().post(url, headers=headers, data=image_bytes, timeout=60)
@@ -156,7 +154,7 @@ def storage_public_url(path: str):
     if str(path).startswith(("http://", "https://")):
         return str(path)
     encoded = "/".join(quote(part, safe="") for part in str(path).strip("/").split("/"))
-    return f"{SUPABASE_URL}/storage/v1/object/public/{SUPABASE_BUCKET}/{encoded}"
+    return f"{cfg.SUPABASE_URL}/storage/v1/object/public/{cfg.SUPABASE_BUCKET}/{encoded}"
 
 
 def storage_delete(path: str):
@@ -165,7 +163,7 @@ def storage_delete(path: str):
     clean = str(path).strip("/")
     if not clean:
         return
-    url = f"{SUPABASE_URL}/storage/v1/object/{SUPABASE_BUCKET}/{clean}"
+    url = f"{cfg.SUPABASE_URL}/storage/v1/object/{cfg.SUPABASE_BUCKET}/{clean}"
     try:
         response = _http().delete(url, headers=_headers(), timeout=30)
     except requests.RequestException as exc:
@@ -252,9 +250,17 @@ def init_db():
     if st.session_state.get("_db_ok"):
         return
     if not supabase_configured():
+        found, err = cfg.secrets_overview()
         st.error(
             "🔴 Chưa cấu hình lưu trữ bền vững. Hãy thêm SUPABASE_URL và "
-            "SUPABASE_SERVICE_ROLE_KEY vào Streamlit Secrets."
+            "SUPABASE_SERVICE_ROLE_KEY (hoặc SUPABASE_SECRET_KEY) vào Streamlit Secrets."
+        )
+        st.info(
+            "🔎 Chẩn đoán: app đang thấy các khóa Secrets: "
+            + (", ".join(found) if found else "(không có khóa nào)")
+            + (f". Lỗi đọc Secrets: {err}" if err else "")
+            + ". Nếu danh sách trống hoặc thiếu SUPABASE_URL: kiểm tra ô Secrets đã bấm Save chưa, "
+            "rồi vào Manage app > ⋮ > Reboot app."
         )
         st.stop()
     try:

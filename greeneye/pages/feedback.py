@@ -6,12 +6,13 @@ from html import escape
 
 import streamlit as st
 
+from ..accounts import current_user
 from ..config import MAX_IMAGE_MB
 from ..db import sb_delete, sb_insert, sb_select, sb_update, show_stored_image, storage_delete, storage_upload
 from ..images import prepare_image
 from ..nav import (
     MENU_ADMIN, MENU_CHAT, MENU_CLEANUP, MENU_COMPLETED, MENU_FEEDBACK, MENU_HOTSPOTS,
-    MENU_LEADERBOARD, MENU_REPORT, MENU_SPAM, MENU_STATS, MENU_TRACK,
+    MENU_LEADERBOARD, MENU_PROFILE, MENU_REPORT, MENU_SPAM, MENU_STATS, MENU_TRACK,
 )
 from ..security import log_action
 from ..utils import format_vn_time
@@ -54,10 +55,12 @@ def page_feedback():
     )
 
     with st.container(border=True):
-        name = st.text_input("Tên của bạn *", placeholder="Nhập tên hoặc biệt danh", key="fb_name")
+        _me = current_user() or {}
+        name = st.text_input("Tên của bạn *", value=_me.get("display_name", ""),
+                             placeholder="Nhập tên hoặc biệt danh", key="fb_name")
         category = st.selectbox("Loại phản ánh *", FEEDBACK_CATEGORIES, key="fb_category")
         page_options = ["Không rõ / toàn trang"] + [
-            MENU_REPORT, MENU_TRACK, MENU_CHAT, MENU_FEEDBACK, MENU_CLEANUP, MENU_COMPLETED,
+            MENU_REPORT, MENU_TRACK, MENU_PROFILE, MENU_CHAT, MENU_FEEDBACK, MENU_CLEANUP, MENU_COMPLETED,
             MENU_HOTSPOTS, MENU_LEADERBOARD, MENU_STATS, MENU_SPAM, MENU_ADMIN,
         ]
         page_name = st.selectbox("Lỗi xảy ra ở mục nào?", page_options, key="fb_page")

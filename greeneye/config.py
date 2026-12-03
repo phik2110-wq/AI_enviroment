@@ -1,4 +1,8 @@
-"""Cấu hình chung. Mọi khóa bí mật (PIN, API key) đọc từ Streamlit Secrets hoặc biến môi trường."""
+"""Cấu hình chung. Mọi khóa bí mật (PIN, API key) đọc từ Streamlit Secrets hoặc biến môi trường.
+
+Các giá trị bí mật được đọc LƯỜI (mỗi lần truy cập) nên đổi Secrets là có hiệu lực,
+không bị kẹt giá trị cũ trong bộ nhớ.
+"""
 import os
 
 import streamlit as st
@@ -24,12 +28,38 @@ def get_setting(name: str, default: str = "") -> str:
     return os.getenv(name, default)
 
 
-SUPABASE_URL = get_setting("SUPABASE_URL").rstrip("/")
-SUPABASE_SERVICE_ROLE_KEY = get_setting("SUPABASE_SERVICE_ROLE_KEY").strip()
-SUPABASE_SECRET_KEY = get_setting("SUPABASE_SECRET_KEY").strip()
-SUPABASE_PUBLIC_KEY = get_setting("SUPABASE_KEY").strip()
-SUPABASE_KEY = SUPABASE_SERVICE_ROLE_KEY or SUPABASE_SECRET_KEY or SUPABASE_PUBLIC_KEY
-SUPABASE_BUCKET = get_setting("SUPABASE_BUCKET", "urban-greeneye")
+def secrets_overview():
+    """Trả (danh_sách_tên_khóa_đã_thấy, lỗi). Chỉ trả TÊN, không trả giá trị."""
+    try:
+        return sorted(str(k) for k in st.secrets.keys()), ""
+    except Exception as exc:
+        return [], str(exc)
 
-CF_ACCOUNT_ID = get_setting("CLOUDFLARE_ACCOUNT_ID")
-CF_AUTH_TOKEN = get_setting("CLOUDFLARE_AUTH_TOKEN") or get_setting("CLOUDFLARE_API_TOKEN")
+
+def _supabase_key():
+    return (
+        get_setting("SUPABASE_SERVICE_ROLE_KEY").strip()
+        or get_setting("SUPABASE_SECRET_KEY").strip()
+        or get_setting("SUPABASE_KEY").strip()
+    )
+
+
+_LAZY = {
+    "SUPABASE_URL": lambda: get_setting("SUPABASE_URL").strip().rstrip("/"),
+    "SUPABASE_SERVICE_ROLE_KEY": lambda: get_setting("SUPABASE_SERVICE_ROLE_KEY").strip(),
+    "SUPABASE_SECRET_KEY": lambda: get_setting("SUPABASE_SECRET_KEY").strip(),
+    "SUPABASE_PUBLIC_KEY": lambda: get_setting("SUPABASE_KEY").strip(),
+    "SUPABASE_KEY": _supabase_key,
+    "SUPABASE_BUCKET": lambda: get_setting("SUPABASE_BUCKET", "urban-greeneye").strip(),
+    "CF_ACCOUNT_ID": lambda: get_setting("CLOUDFLARE_ACCOUNT_ID").strip(),
+    "CF_AUTH_TOKEN": lambda: (
+        get_setting("CLOUDFLARE_AUTH_TOKEN") or get_setting("CLOUDFLARE_API_TOKEN")
+    ).strip(),
+}
+
+
+def __getattr__(name):
+    getter = _LAZY.get(name)
+    if getter is None:
+        raise AttributeError(name)
+    return getter()

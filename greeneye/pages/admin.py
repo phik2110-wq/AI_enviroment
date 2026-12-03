@@ -1,6 +1,7 @@
 """Quản trị: cài đặt AI, báo cáo lỗi, phản ánh, reset, nhật ký."""
 import streamlit as st
 
+from ..accounts import USERS_SQL_HINT, admin_reset_password, admin_set_active
 from ..ai_vision import cloudflare_agree, cloudflare_configured
 from ..config import CF_MODEL
 from ..db import sb_delete, sb_select, storage_delete
@@ -8,6 +9,41 @@ from ..reports import PENDING_AI_GRACE_SECONDS, get_reports, process_report_ai
 from ..security import log_action, pin_gate
 from ..utils import format_vn_time, report_code
 from .feedback import admin_feedback_section
+
+
+def _accounts_section():
+    st.markdown("### 👥 Quản lý tài khoản")
+    try:
+        rows = sb_select("app_users", {
+            "select": "username,display_name,created_at,last_login_at,is_active",
+            "order": "created_at.desc", "limit": "50"})
+    except Exception:
+        st.warning(USERS_SQL_HINT)
+        return
+    st.caption(f"{len(rows)} tài khoản gần nhất. Người quên mật khẩu sẽ nhờ quản trị viên đặt lại ở đây.")
+    for r in rows[:15]:
+        lock = "" if r.get("is_active") is not False else " 🔒 đã khóa"
+        st.caption(f"👤 {r.get('display_name')} (@{r.get('username')}) • tạo {format_vn_time(r.get('created_at'), with_ago=False)}{lock}")
+
+    with st.form("admin_reset_pw"):
+        uname = st.text_input("Tên đăng nhập cần xử lý")
+        new_pw = st.text_input("Mật khẩu tạm thời mới (để đặt lại)", type="password")
+        c1, c2, c3 = st.columns(3)
+        reset = c1.form_submit_button("🔑 Đặt lại mật khẩu", use_container_width=True)
+        lock = c2.form_submit_button("🔒 Khóa", use_container_width=True)
+        unlock = c3.form_submit_button("🔓 Mở khóa", use_container_width=True)
+    if reset or lock or unlock:
+        if not uname.strip():
+            st.error("Nhập tên đăng nhập.")
+        else:
+            try:
+                if reset:
+                    ok, msg = admin_reset_password(uname, new_pw)
+                else:
+                    ok, msg = admin_set_active(uname, active=unlock)
+                (st.success if ok else st.error)(msg)
+            except Exception as exc:
+                st.error(f"Lỗi: {exc}")
 
 
 def _audit_log_section():
@@ -84,6 +120,7 @@ def page_admin():
                     st.rerun()
 
     admin_feedback_section()
+    _accounts_section()
     _audit_log_section()
 
     st.markdown("### 📊 Thống kê")

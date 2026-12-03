@@ -1,13 +1,20 @@
 """Giao diện chung: CSS, tiêu đề, thống kê, sidebar."""
 import base64
 from functools import lru_cache
+from html import escape
 from pathlib import Path
 
 import streamlit as st
 
 from .logo_data import LOGO_B64
-from .nav import MENU_ADMIN, MENU_REPORT, NAV_GROUPS
-from .reports import cached_status_rows
+from .accounts import logout
+from .nav import MENU_REPORT, NAV_GROUPS
+from .reports import cached_status_rows, user_points
+from .security import revoke_access
+from .utils import badge_for
+from .version import (
+    APP_NAME, APP_VERSION, CHANGELOG, COPYRIGHT_OWNER, COPYRIGHT_YEAR, RELEASE_DATE,
+)
 
 ROOT = Path(__file__).resolve().parent.parent
 CSS_PATH = ROOT / "assets" / "style.css"
@@ -80,7 +87,57 @@ def _nav_button(label):
         st.rerun()
 
 
-def sidebar_menu():
+def _sidebar_user_card(user):
+    points = user_points(user["username"])
+    st.markdown(
+        f"""
+        <div class="sidebar-user-card">
+            <div class="sidebar-user-name">👤 {escape(user['display_name'])}</div>
+            <div class="sidebar-user-meta">⭐ {points:,} điểm &nbsp;•&nbsp; {badge_for(points)}</div>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+    if st.button("🚪 Đăng xuất", key="logout_btn", use_container_width=True):
+        logout()
+        revoke_access()
+        st.rerun()
+
+
+def _render_group(title, subtitle, items, restricted):
+    current = st.session_state.get("nav_page")
+    if restricted:
+        with st.expander(title, expanded=current in items):
+            st.markdown(f'<div class="sidebar-group-sub">{subtitle}</div>', unsafe_allow_html=True)
+            for item in items:
+                _nav_button(item)
+    else:
+        st.markdown(f'<div class="sidebar-group-title">{title}</div>', unsafe_allow_html=True)
+        st.markdown(f'<div class="sidebar-group-sub">{subtitle}</div>', unsafe_allow_html=True)
+        for item in items:
+            _nav_button(item)
+
+
+def _sidebar_footer():
+    st.markdown(
+        f"""
+        <div class="sidebar-footer">
+            <b>{APP_NAME}</b><br>
+            Phiên bản {APP_VERSION} • {RELEASE_DATE}<br>
+            © {COPYRIGHT_YEAR} {escape(COPYRIGHT_OWNER)}. Bảo lưu mọi quyền.<br>
+            <span class="sidebar-footer-tag">Clean City • Green Future</span>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+    with st.expander("📝 Nhật ký cập nhật"):
+        for version, date, notes in CHANGELOG:
+            st.markdown(f"**v{version}**" + (f" — {date}" if date else ""))
+            st.markdown("\n".join(f"- {n}" for n in notes))
+
+
+def sidebar_menu(user=None):
+    """Vẽ sidebar. Chưa đăng nhập (user=None) chỉ hiện thương hiệu và phần chân trang."""
     if st.session_state.get("nav_page") is None:
         st.session_state["nav_page"] = MENU_REPORT
 
@@ -111,34 +168,13 @@ def sidebar_menu():
             unsafe_allow_html=True,
         )
 
-        for title, items in NAV_GROUPS:
-            st.markdown(f'<div class="sidebar-group-title">{title}</div>', unsafe_allow_html=True)
-            for item in items:
-                _nav_button(item)
+        if user:
+            _sidebar_user_card(user)
+            for title, subtitle, items, restricted in NAV_GROUPS:
+                _render_group(title, subtitle, items, restricted)
+        else:
+            st.info("Đăng nhập hoặc đăng ký để sử dụng các chức năng.")
 
-        st.markdown(
-            """
-            <div class="sidebar-group-title">ℹ️ Hệ thống</div>
-            <div class="sidebar-info" style="margin-top:0;">
-                <b>🤖 AI Vision</b><br>
-                Tự động phân tích ảnh ngay sau khi gửi.<br><br>
-                <b>💬 Chat AI</b><br>
-                Hỏi đáp cách phân loại và xử lý các loại rác.<br><br>
-                <b>🗺️ Bản đồ</b><br>
-                Hiển thị vị trí báo cáo và nhiệm vụ dọn dẹp.<br><br>
-                <b>🔒 Bảo vệ dữ liệu</b><br>
-                Báo cáo Spam tự động xóa sau 7 ngày.
-            </div>
-
-            <div class="sidebar-info" style="text-align:center; margin-top:10px;">
-                <b>URBAN GREENEYE</b><br>
-                Clean City • Green Future
-            </div>
-            """,
-            unsafe_allow_html=True,
-        )
-
-        st.markdown('<div class="sidebar-group-title">🔐 Quản trị</div>', unsafe_allow_html=True)
-        _nav_button(MENU_ADMIN)
+        _sidebar_footer()
 
     return st.session_state["nav_page"]

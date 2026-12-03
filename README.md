@@ -11,6 +11,8 @@ Chạy: `streamlit run app.py`
 - `greeneye/ai_vision.py` — AI phân tích ảnh + lưới an toàn
 - `greeneye/ai_chat.py`, `local_info.py` — chatbot và dữ liệu địa phương (tự điền)
 - `greeneye/reports.py` — nghiệp vụ báo cáo, AI chạy nền, chống trùng, Telegram
+- `greeneye/accounts.py` — đăng ký/đăng nhập (tên đăng nhập + mật khẩu, băm PBKDF2)
+- `greeneye/version.py` — phiên bản, nhật ký cập nhật, bản quyền (sửa tại đây)
 - `greeneye/pages/` — mỗi trang một file
 
 ## Cài đặt

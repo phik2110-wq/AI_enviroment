@@ -10,14 +10,17 @@ st.set_page_config(
 )
 
 from greeneye import nav  # noqa: E402
+from greeneye.accounts import current_user  # noqa: E402
 from greeneye.db import cleanup_expired_spam, init_db  # noqa: E402
 from greeneye.pages.admin import page_admin  # noqa: E402
+from greeneye.pages.auth import page_auth  # noqa: E402
 from greeneye.pages.chatbot import page_chatbot  # noqa: E402
 from greeneye.pages.cleanup import page_cleanup_team  # noqa: E402
 from greeneye.pages.completed import page_completed  # noqa: E402
 from greeneye.pages.feedback import page_feedback  # noqa: E402
 from greeneye.pages.hotspots import page_hotspots  # noqa: E402
 from greeneye.pages.leaderboard import page_leaderboard  # noqa: E402
+from greeneye.pages.profile import page_profile  # noqa: E402
 from greeneye.pages.report import page_report  # noqa: E402
 from greeneye.pages.spam import page_spam  # noqa: E402
 from greeneye.pages.stats import page_stats  # noqa: E402
@@ -29,6 +32,7 @@ from greeneye.ui import inject_css, show_header, show_stats, sidebar_menu  # noq
 ROUTES = {
     nav.MENU_REPORT: page_report,
     nav.MENU_TRACK: page_track,
+    nav.MENU_PROFILE: lambda: page_profile(current_user()),
     nav.MENU_CHAT: page_chatbot,
     nav.MENU_FEEDBACK: page_feedback,
     nav.MENU_CLEANUP: page_cleanup_team,
@@ -48,11 +52,19 @@ except Exception:
     pass
 
 show_header()
+
+# Bắt buộc đăng nhập: chưa đăng nhập chỉ thấy trang đăng nhập/đăng ký.
+user = current_user()
+if user is None:
+    sidebar_menu(user=None)
+    page_auth()
+    st.stop()
+
 kick_pending_sweep()
 show_stats()
 
 expire_access()
-page = sidebar_menu()
+page = sidebar_menu(user)
 
 # Đổi mục = thu hồi quyền tạm thời. Phải nhập PIN lại ở mục mới.
 _previous_page = st.session_state.get("current_menu")

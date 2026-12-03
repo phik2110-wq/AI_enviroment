@@ -38,6 +38,29 @@ def client_id():
     return ip or st.session_state.setdefault("_sid", uuid.uuid4().hex)
 
 
+def lockout_remaining(key):
+    """Số giây còn bị khóa của khóa này (0 nếu không bị khóa)."""
+    state = _pin_state()
+    with state["lock"]:
+        _, until = state["fails"].get(key, (0, 0))
+    return max(0, int(until - time.time()))
+
+
+def register_fail(key, max_fails=MAX_PIN_FAILS, lock_seconds=PIN_LOCK_SECONDS):
+    state, now = _pin_state(), time.time()
+    with state["lock"]:
+        fails, _ = state["fails"].get(key, (0, 0))
+        fails += 1
+        state["fails"][key] = (0, now + lock_seconds) if fails >= max_fails else (fails, 0)
+    return fails
+
+
+def clear_fails(key):
+    state = _pin_state()
+    with state["lock"]:
+        state["fails"].pop(key, None)
+
+
 def log_action(action, target="", detail=""):
     """Ghi nhật ký thao tác; lỗi ghi log không làm hỏng thao tác chính."""
     try:
@@ -104,17 +127,14 @@ def pin_gate(scope, label, area):
         st.error(f"🔒 Khu vực {area} đang khóa vì chưa đặt {secret_name} trong Streamlit Secrets.")
         return False
 
-    actor = st.text_input("Tên của bạn (để ghi nhật ký) *", key=f"{scope}_actor_input")
+    user = st.session_state.get("user") or {}
     pin = st.text_input(label, type="password", key=f"{scope}_pin_input")
     if st.button(f"→ Vào khu vực {area}", key=f"{scope}_login", use_container_width=True):
-        if not actor.strip():
-            st.error("Vui lòng nhập tên của bạn.")
-        else:
-            st.session_state["actor"] = actor.strip()
-            ok, msg = _check_pin(pin, scope, expected)
-            if ok:
-                st.rerun()
-            st.error(msg)
+        st.session_state["actor"] = user.get("display_name") or "không rõ"
+        ok, msg = _check_pin(pin, scope, expected)
+        if ok:
+            st.rerun()
+        st.error(msg)
     st.info("Nhập mã PIN rồi bấm nút để vào.")
     return False
 
@@ -133,4 +153,3 @@ def revoke_access():
         st.session_state.pop(key, None)
     for scope in PIN_SCOPES:
         st.session_state.pop(f"{scope}_pin_input", None)
-        st.session_state.pop(f"{scope}_actor_input", None)

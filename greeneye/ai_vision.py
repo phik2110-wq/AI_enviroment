@@ -8,7 +8,8 @@ from io import BytesIO
 import requests
 from PIL import Image
 
-from .config import CF_ACCOUNT_ID, CF_AUTH_TOKEN, CF_MODEL
+from . import config as cfg
+from .config import CF_MODEL
 from .images import image_to_data_uri
 from .utils import fold
 
@@ -20,15 +21,15 @@ URGENCY_LEVELS = ["Thấp", "Trung bình", "Cao", "Khẩn cấp"]
 
 
 def cloudflare_configured():
-    return bool(CF_ACCOUNT_ID and CF_AUTH_TOKEN)
+    return bool(cfg.CF_ACCOUNT_ID and cfg.CF_AUTH_TOKEN)
 
 
 def cloudflare_url():
-    return f"https://api.cloudflare.com/client/v4/accounts/{CF_ACCOUNT_ID}/ai/run/{CF_MODEL}"
+    return f"https://api.cloudflare.com/client/v4/accounts/{cfg.CF_ACCOUNT_ID}/ai/run/{CF_MODEL}"
 
 
 def cloudflare_headers():
-    return {"Authorization": f"Bearer {CF_AUTH_TOKEN}", "Content-Type": "application/json"}
+    return {"Authorization": f"Bearer {cfg.CF_AUTH_TOKEN}", "Content-Type": "application/json"}
 
 
 def cloudflare_agree():
