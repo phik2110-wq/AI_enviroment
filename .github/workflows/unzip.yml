@@ -1,1 +1,19 @@
-
+name: Giai nen ban cap nhat
+on:
+  push:
+    paths: ["greeneye_app.zip"]
+permissions:
+  contents: write
+jobs:
+  unzip:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          unzip -o greeneye_app.zip
+          rm greeneye_app.zip
+          git config user.name "github-actions"
+          git config user.email "actions@github.com"
+          git add -A
+          git commit -m "Cap nhat tu greeneye_app.zip" || exit 0
+          git push
