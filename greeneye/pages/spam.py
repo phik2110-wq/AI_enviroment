@@ -5,18 +5,16 @@ import streamlit as st
 
 from ..db import sb_update, show_stored_image
 from ..reports import delete_report, get_reports, mark_ai_feedback, process_report_ai
-from ..security import log_action, pin_gate
+from ..accounts import current_user, role_gate
+from ..security import log_action
 from ..config import SPAM_RETENTION_DAYS
 from ..utils import format_vn_time, report_code
 
 
 def page_spam():
     st.subheader("🛡️ Báo cáo Spam & Xóa")
-    if not pin_gate("staff_unlocked", "PIN nhân viên", "kiểm duyệt"):
+    if not role_gate("staff", "kiểm duyệt"):
         return
-
-    if st.session_state.get("admin_full_access", False):
-        st.caption("🔐 Bạn đang truy cập bằng quyền quản trị toàn quyền.")
 
     review_rows = get_reports("Cần xem lại")
     if review_rows:

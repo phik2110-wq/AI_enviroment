@@ -4,12 +4,14 @@ from io import BytesIO
 import streamlit as st
 
 from ..reports import get_reports
-from ..security import log_action, pin_gate
+from ..accounts import current_user, role_gate
+from ..security import log_action
+from ..widgets import page_banner, stat_cards
 
 
 def page_stats():
-    st.subheader("📈 Thống kê & xuất báo cáo")
-    if not pin_gate("team_unlocked", "Mã PIN đội dọn dẹp / nhân viên", "thống kê"):
+    page_banner("📈", "Thống kê & xuất báo cáo", "Số liệu tổng hợp, biểu đồ và tải Excel")
+    if not role_gate("cleaner", "thống kê"):
         return
 
     try:
@@ -34,14 +36,23 @@ def page_stats():
         st.info("Không có báo cáo trong khoảng này.")
         return
 
-    c1, c2, c3 = st.columns(3)
-    c1.metric("Tổng báo cáo", len(df))
-    c2.metric("Đã dọn", int((df["status"] == "Đã dọn").sum()))
+    hours_text = "—"
     done = df[df["status"] == "Đã dọn"]
     if not done.empty and "cleaned_at" in done:
         cleaned = pd.to_datetime(done["cleaned_at"], utc=True, errors="coerce").dt.tz_convert("Asia/Ho_Chi_Minh")
         hours = (cleaned - done["created"]).dt.total_seconds().mean() / 3600
-        c3.metric("TB xử lý (giờ)", f"{hours:.1f}" if hours == hours else "—")
+        hours_text = f"{hours:.1f} giờ" if hours == hours else "—"
+    cards = [
+        ("📋", len(df), "Tổng báo cáo"),
+        ("🧹", int((df["status"] == "Đã dọn").sum()), "Đã dọn"),
+        ("⏱️", hours_text, "TB thời gian xử lý"),
+    ]
+    if "ai_feedback" in df and df["ai_feedback"].notna().any():
+        fb = df["ai_feedback"].value_counts()
+        cards.append(("🤖", f"{fb.get('dung', 0) / int(fb.sum()):.0%}", "AI đúng (nhân viên kiểm)"))
+    else:
+        cards.append(("🤖", "—", "AI đúng (chưa có dữ liệu)"))
+    stat_cards(cards)
 
     st.markdown("**Báo cáo theo ngày**")
     st.bar_chart(df.groupby(df["created"].dt.date).size())
@@ -53,12 +64,6 @@ def page_stats():
 
     st.markdown("**Theo trạng thái**")
     st.bar_chart(df["status"].value_counts())
-
-    if "ai_feedback" in df and df["ai_feedback"].notna().any():
-        fb = df["ai_feedback"].value_counts()
-        total = int(fb.sum())
-        st.metric("Độ chính xác AI (theo nhân viên đã kiểm)",
-                  f"{fb.get('dung', 0) / total:.0%}", f"{total} báo cáo đã kiểm")
 
     cols = [c for c in ["code", "created", "reporter_name", "location", "status", "waste_category",
                         "urgency", "assigned_team", "cleaned_at", "description"] if c in df.columns]

@@ -4,7 +4,7 @@ from html import escape
 
 import folium
 import streamlit as st
-from streamlit_folium import st_folium
+from streamlit.components.v1 import html as components_html
 
 from .utils import parse_location_coordinates
 
@@ -78,6 +78,12 @@ def make_base_map(location, zoom_start=13):
     return fmap
 
 
+def static_map(fmap, height=420):
+    """Vẽ bản đồ Folium dạng tĩnh bằng iframe riêng. Ổn định hơn st_folium cho các bản đồ chỉ để xem
+    (không cần lấy lại vị trí người dùng bấm), không bị co về chiều cao 0 trên điện thoại."""
+    components_html(fmap.get_root().render(), height=height + 10)
+
+
 def show_task_map(row):
     lat, lng = row.get("latitude"), row.get("longitude")
     if lat is None or lng is None:
@@ -96,4 +102,4 @@ def show_task_map(row):
         ),
         icon=folium.Icon(color="red", icon="trash", prefix="fa"),
     ).add_to(fmap)
-    st_folium(fmap, width=None, height=330, returned_objects=[], key=f"task_map_{row['id']}")
+    static_map(fmap, 330)

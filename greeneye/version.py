@@ -1,14 +1,25 @@
 """Thông tin phiên bản, nhật ký cập nhật và bản quyền (hiển thị cuối menu)."""
 
 APP_NAME = "Urban GreenEye AI"
-APP_VERSION = "2.0.0"
-RELEASE_DATE = "02/12/2026"
+APP_VERSION = "2.1.0"
+RELEASE_DATE = "04/12/2026"
 
 COPYRIGHT_YEAR = "2026"
-COPYRIGHT_OWNER = "Urban GreenEye AI"  # đổi thành tên nhóm/đơn vị của bạn
+COPYRIGHT_OWNER = "Urban GreenEye AI"
+COPYRIGHT_NOTE = "Bản quyền được sở hữu bởi một cá nhân."  # có thể ghi rõ tên chủ sở hữu
 
 # (phiên bản, ngày, [các thay đổi]) — bản mới nhất ở trên cùng
 CHANGELOG = [
+    (
+        "2.1.0",
+        "04/12/2026",
+        [
+            "Phân quyền theo tài khoản: Đội dọn dẹp, Nhân viên kiểm duyệt, Quản trị viên (thay các mã PIN dùng chung)",
+            "Giữ đăng nhập khi tải lại trang (tự hết hạn sau 30 ngày, có thể đăng xuất bất cứ lúc nào)",
+            "Menu chỉ hiện các mục đúng với quyền của bạn",
+            "Đổi mật khẩu hoặc khóa tài khoản sẽ đăng xuất các thiết bị khác",
+        ],
+    ),
     (
         "2.0.0",
         "02/12/2026",

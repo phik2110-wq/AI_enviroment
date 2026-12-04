@@ -1,14 +1,50 @@
 """Quản trị: cài đặt AI, báo cáo lỗi, phản ánh, reset, nhật ký."""
 import streamlit as st
 
-from ..accounts import USERS_SQL_HINT, admin_reset_password, admin_set_active
+from ..accounts import (
+    ROLE_ICONS, ROLE_LABELS, ROLE_ORDER, USERS_SQL_HINT, admin_reset_password, admin_set_active,
+    admin_set_role, list_staff, role_gate,
+)
 from ..ai_vision import cloudflare_agree, cloudflare_configured
 from ..config import CF_MODEL
 from ..db import sb_delete, sb_select, storage_delete
 from ..reports import PENDING_AI_GRACE_SECONDS, get_reports, process_report_ai
-from ..security import log_action, pin_gate
+from ..security import log_action
 from ..utils import format_vn_time, report_code
 from .feedback import admin_feedback_section
+
+
+def _roles_section():
+    st.markdown("### 🔑 Phân quyền nhân sự")
+    st.caption("Cấp vai trò cho từng tài khoản. Người dân chỉ cần có tài khoản, không cần cấp gì thêm.")
+    try:
+        staff = list_staff()
+    except Exception:
+        st.warning("Chưa có cột vai trò. Hãy chạy lại file `upgrade_schema.sql` trong Supabase.")
+        return
+    if staff:
+        for r in staff:
+            st.caption(f"{ROLE_ICONS.get(r['role'], '')} **{r.get('display_name')}** (@{r.get('username')}) • {ROLE_LABELS.get(r['role'])}")
+    else:
+        st.caption("Chưa có nhân sự nào ngoài người dân.")
+
+    with st.form("admin_role_form"):
+        uname = st.text_input("Tên đăng nhập cần cấp quyền")
+        role = st.selectbox(
+            "Vai trò", list(ROLE_ORDER), index=1,
+            format_func=lambda r: f"{ROLE_ICONS[r]} {ROLE_LABELS[r]}",
+        )
+        go = st.form_submit_button("💾 Lưu vai trò", use_container_width=True)
+    if go:
+        if not uname.strip():
+            st.error("Nhập tên đăng nhập.")
+        else:
+            try:
+                ok, msg = admin_set_role(uname, role)
+                (st.success if ok else st.error)(msg)
+            except Exception as exc:
+                st.error(f"Lỗi: {exc}")
+    st.caption("Đội dọn dẹp: nhận và hoàn thành nhiệm vụ, xem thống kê. Nhân viên kiểm duyệt: thêm xử lý báo cáo Spam/xem lại. Quản trị viên: toàn quyền.")
 
 
 def _accounts_section():
@@ -65,10 +101,10 @@ def _audit_log_section():
 
 def page_admin():
     st.subheader("⚙️ Reset & Cài đặt AI")
-    if not pin_gate("admin_unlocked", "PIN quản trị viên", "quản trị"):
+    if not role_gate("admin", "quản trị"):
         return
 
-    st.success("🔐 Quyền quản trị: TOÀN QUYỀN")
+    st.success("👑 Bạn đang đăng nhập bằng quyền quản trị viên")
 
     if cloudflare_configured():
         st.success("🟢 Cloudflare Workers AI đã được cấu hình.")
@@ -120,6 +156,7 @@ def page_admin():
                     st.rerun()
 
     admin_feedback_section()
+    _roles_section()
     _accounts_section()
     _audit_log_section()
 

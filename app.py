@@ -10,7 +10,7 @@ st.set_page_config(
 )
 
 from greeneye import nav  # noqa: E402
-from greeneye.accounts import current_user  # noqa: E402
+from greeneye.accounts import apply_pending_cookie, current_user, restore_login_from_cookie  # noqa: E402
 from greeneye.db import cleanup_expired_spam, init_db  # noqa: E402
 from greeneye.pages.admin import page_admin  # noqa: E402
 from greeneye.pages.auth import page_auth  # noqa: E402
@@ -26,7 +26,6 @@ from greeneye.pages.spam import page_spam  # noqa: E402
 from greeneye.pages.stats import page_stats  # noqa: E402
 from greeneye.pages.track import page_track  # noqa: E402
 from greeneye.reports import kick_pending_sweep  # noqa: E402
-from greeneye.security import expire_access, revoke_access  # noqa: E402
 from greeneye.ui import inject_css, show_header, show_stats, sidebar_menu  # noqa: E402
 
 ROUTES = {
@@ -53,8 +52,11 @@ except Exception:
 
 show_header()
 
+# Cookie đăng nhập (ghi/xóa nếu có việc chờ) rồi thử tự đăng nhập lại khi tải lại trang.
+apply_pending_cookie()
+user = current_user() or restore_login_from_cookie()
+
 # Bắt buộc đăng nhập: chưa đăng nhập chỉ thấy trang đăng nhập/đăng ký.
-user = current_user()
 if user is None:
     sidebar_menu(user=None)
     page_auth()
@@ -63,15 +65,6 @@ if user is None:
 kick_pending_sweep()
 show_stats()
 
-expire_access()
 page = sidebar_menu(user)
-
-# Đổi mục = thu hồi quyền tạm thời. Phải nhập PIN lại ở mục mới.
-_previous_page = st.session_state.get("current_menu")
-if _previous_page is None:
-    st.session_state["current_menu"] = page
-elif _previous_page != page:
-    revoke_access()
-    st.session_state["current_menu"] = page
 
 ROUTES.get(page, page_report)()

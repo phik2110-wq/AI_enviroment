@@ -6,8 +6,28 @@ import streamlit as st
 from ..accounts import current_user
 from ..reports import POINTS_PER_CLEANUP, POINTS_PER_REPORT, DAILY_SCORING_CAP, cached_all_reports, user_scores
 from ..utils import badge_for
+from ..widgets import page_banner
 
 VALID_STATUSES = {"Đã duyệt", "Đang dọn", "Đã dọn"}
+
+
+def _podium(rows):
+    """Bục vinh danh top 3 (thứ tự hiển thị: hạng 2, hạng 1, hạng 3)."""
+    top = rows[:3]
+    layout = [(1, "🥈", "p2"), (0, "🥇", "p1"), (2, "🥉", "p3")]
+    cols = []
+    for idx, medal, css in layout:
+        if idx >= len(top):
+            cols.append('<div class="podium-col"></div>')
+            continue
+        r = top[idx]
+        cols.append(
+            f'<div class="podium-col"><div class="podium-medal">{medal}</div>'
+            f'<div class="podium-name">{escape(str(r.get("name") or "Không tên"))}</div>'
+            f'<div class="podium-points">{int(r.get("points") or 0):,} điểm</div>'
+            f'<div class="podium-block {css}">{idx + 1}</div></div>'
+        )
+    st.markdown('<div class="podium">' + "".join(cols) + "</div>", unsafe_allow_html=True)
 
 
 def _render_ranking(title, icon, rows, show_badge=False):
@@ -19,14 +39,15 @@ def _render_ranking(title, icon, rows, show_badge=False):
     if not rows:
         st.info("Chưa có dữ liệu điểm.")
         return
-    medals = ["🥇", "🥈", "🥉"]
+    _podium(rows)
     for index, row in enumerate(rows[:10], 1):
-        medal = medals[index - 1] if index <= 3 else f"<span class='rank-number'>{index}</span>"
+        if index <= 3:
+            continue  # top 3 đã hiện ở bục vinh danh
         name = escape(str(row.get("name") or "Không tên"))
         points = int(row.get("points") or 0)
         badge = f"<br><small>{badge_for(points)}</small>" if show_badge else ""
         st.markdown(
-            f"<div class='ranking-row'><div class='ranking-rank'>{medal}</div>"
+            f"<div class='ranking-row'><div class='ranking-rank'><span class='rank-number'>{index}</span></div>"
             f"<div class='ranking-name'>{name}{badge}</div>"
             f"<div class='ranking-points'>{points:,} <small>điểm</small></div></div>",
             unsafe_allow_html=True,
@@ -34,12 +55,11 @@ def _render_ranking(title, icon, rows, show_badge=False):
 
 
 def page_leaderboard():
-    st.subheader("🏆 Bảng xếp hạng tích điểm")
+    page_banner("🏆", "Bảng xếp hạng tích điểm", "Vinh danh những người giữ thành phố sạch đẹp")
     st.caption(
         f"Điểm tính theo tài khoản: mỗi báo cáo hợp lệ +{POINTS_PER_REPORT} điểm "
         f"(tối đa {DAILY_SCORING_CAP} báo cáo/ngày), mỗi nhiệm vụ đã dọn +{POINTS_PER_CLEANUP} điểm cho đội."
     )
-
     try:
         reports = cached_all_reports()
     except Exception as exc:

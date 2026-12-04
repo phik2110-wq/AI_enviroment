@@ -20,3 +20,9 @@ Chạy: `streamlit run app.py`
 2. Điền Secrets theo `.streamlit/secrets.toml.example` (PIN không còn nằm trong code).
 3. Lấy logo từ app cũ: `python tools/extract_logo.py duong_dan/app_cu.py` (tạo `logo.png`), hoặc tự đặt `logo.png` cạnh `app.py`. Không có logo thì sidebar hiện chữ UG.
 4. Đẩy lên GitHub, trên Streamlit Cloud chọn Main file path là `app.py`.
+
+## Phân quyền
+Vai trò: Người dân < Đội dọn dẹp < Nhân viên kiểm duyệt < Quản trị viên.
+1. Đăng ký tài khoản của bạn trong app.
+2. Vào "Tài khoản & điểm của tôi" > "Dành cho chủ hệ thống", nhập `ADMIN_PIN` để thành quản trị viên.
+3. Vào Quản trị > "Phân quyền nhân sự" để cấp vai trò cho người khác.

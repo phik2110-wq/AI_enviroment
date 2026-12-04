@@ -5,10 +5,17 @@ from ..accounts import PASSWORD_MIN, login_user, register_user
 
 
 def page_auth():
-    st.subheader("🔐 Đăng nhập để sử dụng Urban GreenEye")
-    st.caption(
-        "Chỉ cần tên đăng nhập và mật khẩu, không cần email hay số điện thoại. "
-        "Tài khoản giúp tích điểm chính xác và công bằng cho mọi người."
+    st.markdown(
+        '<div class="auth-hero">'
+        '<div class="auth-hero-icon">🌍</div>'
+        '<div class="auth-hero-title">Chào mừng đến Urban GreenEye</div>'
+        '<div class="auth-hero-sub">Cùng nhau giữ thành phố sạch đẹp. Đăng nhập để gửi báo cáo, tích điểm và lên bảng xếp hạng.</div>'
+        '<div class="feature-row">'
+        '<div class="feature"><span>📷</span>Gửi báo cáo</div>'
+        '<div class="feature"><span>⭐</span>Tích điểm</div>'
+        '<div class="feature"><span>🏆</span>Xếp hạng</div>'
+        '</div></div>',
+        unsafe_allow_html=True,
     )
 
     tab_login, tab_register = st.tabs(["🔑 Đăng nhập", "📝 Đăng ký"])
@@ -26,10 +33,10 @@ def page_auth():
         st.caption("Quên mật khẩu? Vì không dùng email nên bạn hãy liên hệ quản trị viên để được đặt lại.")
 
     with tab_register:
+        st.caption("Chỉ cần tên đăng nhập và mật khẩu, không cần email hay số điện thoại.")
         with st.form("register_form"):
             username = st.text_input(
-                "Tên đăng nhập mới", key="reg_user",
-                placeholder="Ví dụ: minh_anh2026",
+                "Tên đăng nhập mới", key="reg_user", placeholder="Ví dụ: minh_anh2026",
                 help="3 đến 20 ký tự: chữ không dấu, số, dấu _ hoặc dấu chấm.",
             )
             password = st.text_input("Mật khẩu", type="password", key="reg_pass",
@@ -41,4 +48,4 @@ def page_auth():
             if ok:
                 st.rerun()
             st.error(message)
-        st.caption("Hãy ghi nhớ mật khẩu của bạn. Mỗi người nên dùng một tài khoản để điểm được tính đúng.")
+        st.caption("Hãy ghi nhớ mật khẩu. Mỗi người nên dùng một tài khoản để điểm được tính đúng.")

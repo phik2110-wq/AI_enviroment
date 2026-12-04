@@ -12,7 +12,8 @@ from ..reports import (
     add_team_points, get_reports, mark_ai_feedback, maps_link, notify_telegram,
     sla_warning, task_sort_key,
 )
-from ..security import log_action, pin_gate
+from ..accounts import current_user, role_gate
+from ..security import log_action
 from ..utils import format_vn_time, report_title
 
 
@@ -22,10 +23,11 @@ def _now_iso():
 
 def page_cleanup_team():
     st.subheader("🧹 Đội dọn dẹp nhận nhiệm vụ")
-    if not pin_gate("team_unlocked", "Mã PIN đội dọn dẹp", "đội dọn dẹp"):
+    if not role_gate("cleaner", "đội dọn dẹp"):
         return
 
-    team_name = st.text_input("Tên đội / thành viên", placeholder="Ví dụ: Đội Môi Trường A3", key="cleanup_team_name")
+    team_name = st.text_input("Tên đội / thành viên", value=(current_user() or {}).get("display_name", ""),
+                              placeholder="Ví dụ: Đội Môi Trường A3", key="cleanup_team_name")
 
     approved = sorted(get_reports("Đã duyệt"), key=task_sort_key)
     st.markdown("## 📌 Nhiệm vụ chờ nhận")

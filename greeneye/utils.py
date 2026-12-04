@@ -97,11 +97,22 @@ def haversine_m(lat1, lng1, lat2, lng2):
     return 6371000 * 2 * math.asin(math.sqrt(a))
 
 
+# (điểm cần đạt, biểu tượng, tên)
+BADGES = [(0, "🌱", "Người mới"), (20, "🌿", "Người giữ sạch"),
+          (50, "🥇", "Công dân tích cực"), (100, "💎", "Chiến binh xanh")]
+
+
 def badge_for(points):
-    if points >= 100:
-        return "💎 Chiến binh xanh"
-    if points >= 50:
-        return "🥇 Công dân tích cực"
-    if points >= 20:
-        return "🌿 Người giữ sạch"
-    return "🌱 Người mới"
+    name = BADGES[0]
+    for need, icon, label in BADGES:
+        if points >= need:
+            name = (need, icon, label)
+    return f"{name[1]} {name[2]}"
+
+
+def badge_progress(points):
+    """Trả (phần_trăm, điểm_còn_thiếu, tên_danh_hiệu_kế). Đã tối đa thì (100, 0, None)."""
+    for need, _icon, label in BADGES:
+        if points < need:
+            return int(points / need * 100), need - points, label
+    return 100, 0, None

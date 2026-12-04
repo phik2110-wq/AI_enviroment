@@ -1,21 +1,39 @@
 """Tra cứu tiến độ báo cáo theo mã."""
 import re
+from html import escape
 
 import streamlit as st
 
 from ..db import sb_select, show_stored_image
 from ..security import client_id, rate_limited
 from ..utils import format_vn_time, report_code
+from ..widgets import page_banner
 
-STATUS_STEPS = ["Đang xử lý", "Đã duyệt", "Đang dọn", "Đã dọn"]
+# trạng thái -> bước hiện tại trên đường đi của báo cáo
+STEPS = [("📨", "Đã gửi"), ("🤖", "AI duyệt"), ("🚧", "Đang dọn"), ("🧹", "Đã dọn")]
+STATUS_TO_STEP = {"Đang xử lý": 0, "Lỗi AI": 0, "Đã duyệt": 1, "Đang dọn": 2, "Đã dọn": 3}
 _COLS = "id,status,location,created_at,cleaned_at,image_path,cleanup_image_path"
 
 
+def _steps_html(current):
+    parts = []
+    for i, (icon, label) in enumerate(STEPS):
+        css = "done" if i < current else ("current" if i == current else "")
+        parts.append(f'<div class="step {css}"><div class="step-dot">{icon}</div>{label}</div>')
+    return '<div class="steps">' + "".join(parts) + "</div>"
+
+
 def page_track():
-    st.subheader("🔎 Tra cứu tiến độ báo cáo")
-    st.caption("Nhập mã báo cáo bạn nhận được sau khi gửi (ví dụ QL-A1B2C3).")
-    code = st.text_input("Mã báo cáo", placeholder="QL-A1B2C3", key="track_code").strip().upper()
-    if not st.button("Tra cứu", type="primary", use_container_width=True, key="track_go") or not code:
+    page_banner("🔎", "Tra cứu tiến độ báo cáo", "Nhập mã báo cáo bạn nhận được sau khi gửi")
+
+    code = st.text_input("Mã báo cáo", placeholder="Ví dụ: QL-A1B2C3", key="track_code").strip().upper()
+    if not st.button("🔍 Tra cứu", type="primary", use_container_width=True, key="track_go") or not code:
+        st.markdown(
+            '<div class="profile-card"><div class="profile-card-title">💡 Mã báo cáo ở đâu?</div>'
+            '<ul class="rule-list"><li>Mã có dạng <b>QL-A1B2C3</b>, hiện ngay sau khi bạn gửi báo cáo</li>'
+            '<li>Xem lại các mã của bạn ở mục <b>🏅 Tài khoản &amp; điểm của tôi</b></li></ul></div>',
+            unsafe_allow_html=True,
+        )
         return
     if not re.fullmatch(r"QL-[0-9A-F]{6}", code):
         st.error("Mã không đúng định dạng (ví dụ QL-A1B2C3).")
@@ -39,15 +57,22 @@ def page_track():
 
     r = rows[0]
     status = r.get("status") or ""
-    st.markdown(f"**Gửi lúc:** {format_vn_time(r.get('created_at'))}")
-    st.markdown(f"**Vị trí:** {r.get('location') or 'Chưa có'}")
-    if status in STATUS_STEPS:
-        st.progress((STATUS_STEPS.index(status) + 1) / len(STATUS_STEPS), text=f"Trạng thái: {status}")
+    st.markdown(
+        '<div class="profile-card">'
+        f'<div class="profile-card-title">📋 Báo cáo #{escape(code)}</div>'
+        f'<div class="info-row"><span>🕒 Gửi lúc</span><b>{escape(format_vn_time(r.get("created_at")))}</b></div>'
+        f'<div class="info-row"><span>📍 Vị trí</span><b>{escape(str(r.get("location") or "Chưa có"))}</b></div>'
+        f'<div class="info-row"><span>📌 Trạng thái</span><b>{escape(status or "Chưa rõ")}</b></div></div>',
+        unsafe_allow_html=True,
+    )
+
+    if status in STATUS_TO_STEP:
+        st.markdown('<div class="profile-card"><div class="profile-card-title">🚦 Tiến độ xử lý</div>'
+                    + _steps_html(STATUS_TO_STEP[status]) + "</div>", unsafe_allow_html=True)
     else:
         notes = {
             "Spam/Từ chối": "Báo cáo chưa được chấp nhận (chưa thấy rác rõ ràng trong ảnh).",
             "Cần xem lại": "Nhân viên đang xem lại ảnh của bạn.",
-            "Lỗi AI": "Hệ thống đang thử phân tích lại.",
         }
         st.info(notes.get(status, status))
     if status == "Đã dọn":

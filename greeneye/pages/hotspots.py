@@ -4,9 +4,8 @@ from html import escape
 import folium
 import streamlit as st
 from folium.plugins import HeatMap, MarkerCluster
-from streamlit_folium import st_folium
 
-from ..maps import make_base_map
+from ..maps import make_base_map, static_map
 from ..reports import cached_all_reports
 from ..utils import parse_location_coordinates, report_title
 
@@ -64,5 +63,5 @@ def page_hotspots():
         ).add_to(cluster)
 
     folium.LayerControl(collapsed=True).add_to(fmap)
-    st_folium(fmap, width=None, height=560, returned_objects=[], key="greeneye_hotspots_map")
+    static_map(fmap, 560)
     st.caption(f"Có {len(points)} báo cáo được hiển thị trên bản đồ; báo cáo thiếu tọa độ sẽ không xuất hiện.")

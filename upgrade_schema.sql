@@ -41,3 +41,17 @@ alter table app_users enable row level security;  -- chỉ service/secret key tr
 alter table reports add column if not exists user_id uuid;
 alter table reports add column if not exists reporter_username text;
 create index if not exists reports_reporter_username_idx on reports (reporter_username);
+
+
+-- ===== Phân quyền theo vai trò + giữ đăng nhập =====
+alter table app_users add column if not exists role text not null default 'user';  -- user | cleaner | staff | admin
+
+create table if not exists login_sessions (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null,
+  token_hash text not null unique,        -- chỉ lưu bản băm SHA-256 của mã trong cookie
+  created_at timestamptz not null default now(),
+  expires_at timestamptz not null
+);
+alter table login_sessions enable row level security;
+create index if not exists login_sessions_user_idx on login_sessions (user_id);
