@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
   push:
     paths:
-      - "greeneye_app(1).zip"
+      - "greeneye_app (1).zip"
 permissions:
   contents: write
 jobs:
@@ -13,8 +13,8 @@ jobs:
       - uses: actions/checkout@v4
       - name: Giai nen
         run: |
-          test -f greeneye_app.zip
-          unzip -o greeneye_app.zip
+          test -f greeneye_app (1).zip
+          unzip -o greeneye_app (1).zip
           rm greeneye_app.zip
       - name: Luu lai
         run: |
