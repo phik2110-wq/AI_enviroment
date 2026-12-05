@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
   push:
     paths:
-      - "greeneye_app.zip"
+      - "greeneye_app(1).zip"
 permissions:
   contents: write
 jobs:
