@@ -1395,3 +1395,24 @@ iframe[height="0"] { display: none !important; }
 .sidebar-user-role { font-size: .74rem; margin-top: 4px; font-weight: 800; color: #7a4b00 !important; }
 .profile-role { background: #e3f0fc; border-color: #9cc4ee; margin-left: 4px; }
 .sidebar-footer-prev { margin-top: 6px; font-size: .68rem; color: #4b6250 !important; }
+
+
+/* ===== SỬA LỖI CHỮ BỊ ĐÈ TRONG MENU =====
+   Streamlit để khoảng cách âm dưới các khối chữ; khi thu hẹp khoảng cách giữa các phần tử,
+   nút phía dưới đè lên dòng mô tả. Xóa khoảng cách âm và chừa chỗ thở cho từng khối. */
+[data-testid="stSidebar"] [data-testid="stVerticalBlock"] { gap: .6rem !important; }
+[data-testid="stSidebar"] [data-testid="stElementContainer"],
+[data-testid="stSidebar"] [data-testid="element-container"],
+[data-testid="stSidebar"] [data-testid="stMarkdown"],
+[data-testid="stSidebar"] [data-testid="stMarkdownContainer"] {
+    margin-bottom: 0 !important;
+    overflow: visible !important;
+}
+[data-testid="stSidebar"] .sidebar-group-sub {
+    display: block; margin: 2px 2px 6px 14px !important; padding: 0 0 4px; line-height: 1.4;
+}
+[data-testid="stSidebar"] .grp-head { margin: 8px 2px 0; }
+.sidebar-user-card { margin-bottom: 10px !important; padding-bottom: 12px !important; }
+.mini-bar-text { line-height: 1.4; padding-bottom: 2px; }
+.sidebar-live { margin-bottom: 12px !important; }
+[data-testid="stSidebar"] .stButton { margin: 0 !important; }

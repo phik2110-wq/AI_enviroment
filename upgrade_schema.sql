@@ -55,3 +55,18 @@ create table if not exists login_sessions (
 );
 alter table login_sessions enable row level security;
 create index if not exists login_sessions_user_idx on login_sessions (user_id);
+
+
+-- ===== AI xác minh dọn dẹp, làm mờ riêng tư, ảnh nghi vấn, ước lượng khối lượng =====
+alter table reports add column if not exists photo_flags text;          -- cờ nghi vấn ảnh báo cáo (JSON)
+alter table reports add column if not exists privacy_note text;         -- kết quả làm mờ mặt/biển số
+alter table reports add column if not exists waste_volume text;         -- Ít | Vừa | Nhiều | Rất nhiều
+alter table reports add column if not exists equipment text;            -- gợi ý dụng cụ, phương tiện
+alter table reports add column if not exists cleanup_image_hash text;
+alter table reports add column if not exists cleanup_ai_json text;
+alter table reports add column if not exists cleanup_check text;        -- tu_dong_dat | nhan_vien_dat | cho_xac_minh | tu_choi
+alter table reports add column if not exists cleanup_review_note text;
+create index if not exists reports_cleanup_hash_idx on reports (cleanup_image_hash);
+
+-- Trạng thái mới "Chờ xác minh dọn": nếu bảng có ràng buộc kiểm tra cũ thì gỡ để cho phép
+alter table reports drop constraint if exists reports_status_check;

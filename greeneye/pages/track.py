@@ -11,7 +11,7 @@ from ..widgets import page_banner
 
 # trạng thái -> bước hiện tại trên đường đi của báo cáo
 STEPS = [("📨", "Đã gửi"), ("🤖", "AI duyệt"), ("🚧", "Đang dọn"), ("🧹", "Đã dọn")]
-STATUS_TO_STEP = {"Đang xử lý": 0, "Lỗi AI": 0, "Đã duyệt": 1, "Đang dọn": 2, "Đã dọn": 3}
+STATUS_TO_STEP = {"Đang xử lý": 0, "Lỗi AI": 0, "Đã duyệt": 1, "Đang dọn": 2, "Chờ xác minh dọn": 2, "Đã dọn": 3}
 _COLS = "id,status,location,created_at,cleaned_at,image_path,cleanup_image_path"
 
 
@@ -75,6 +75,8 @@ def page_track():
             "Cần xem lại": "Nhân viên đang xem lại ảnh của bạn.",
         }
         st.info(notes.get(status, status))
+    if status == "Chờ xác minh dọn":
+        st.info("Đội dọn dẹp đã báo dọn xong, đang chờ nhân viên xác minh.")
     if status == "Đã dọn":
         st.success(f"✅ Đã dọn xong lúc {format_vn_time(r.get('cleaned_at'), with_ago=False)}")
         show_stored_image(r.get("cleanup_image_path"), "Ảnh sau khi dọn")

@@ -27,13 +27,17 @@ SLA_HOURS = 48
 
 # Các cột thêm bởi file upgrade_schema.sql; thiếu cột thì app vẫn chạy bình thường.
 OPTIONAL_REPORT_COLUMNS = ("code", "image_hash", "waste_category", "urgency", "ai_feedback", "claimed_at",
-                           "user_id", "reporter_username")
+                           "user_id", "reporter_username", "photo_flags", "privacy_note", "waste_volume",
+                           "equipment", "cleanup_image_hash", "cleanup_ai_json", "cleanup_check",
+                           "cleanup_review_note")
+PHOTO_FLAG_NOTE = "⚠️ Ảnh nghi vấn: "
 
 
 # ---------------- Đọc / ghi báo cáo ----------------
 
 def insert_report(reporter_name, image_path, description, location, latitude, longitude,
-                  image_hash=None, user_id=None, reporter_username=None):
+                  image_hash=None, user_id=None, reporter_username=None,
+                  photo_flags=None, privacy_note=None):
     report_id = str(uuid.uuid4())
     row = {
         "id": report_id,
@@ -48,9 +52,12 @@ def insert_report(reporter_name, image_path, description, location, latitude, lo
         "longitude": longitude,
         "status": "Đang xử lý",
         "image_hash": image_hash,
+        "photo_flags": json.dumps(photo_flags, ensure_ascii=False) if photo_flags else None,
+        "privacy_note": privacy_note,
         "created_at": datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds"),
     }
-    sb_insert_safe("reports", row, optional_keys=("code", "image_hash", "user_id", "reporter_username"),
+    sb_insert_safe("reports", row, optional_keys=("code", "image_hash", "user_id", "reporter_username",
+                                                 "photo_flags", "privacy_note"),
                    return_rows=False)
     return report_id
 
@@ -72,8 +79,10 @@ def save_ai_result(report_id, parsed, raw_data):
             "ai_error": None,
             "waste_category": parsed.get("waste_category") or None,
             "urgency": parsed.get("urgency") or None,
+            "waste_volume": parsed.get("volume_level") or None,
+            "equipment": parsed.get("needed_equipment") or None,
         },
-        optional_keys=("waste_category", "urgency"),
+        optional_keys=("waste_category", "urgency", "waste_volume", "equipment"),
     )
     return status
 
@@ -170,6 +179,24 @@ def find_duplicate_image(h):
     return None
 
 
+def find_duplicate_cleanup_image(h):
+    """Ảnh sau dọn đã từng được dùng cho nhiệm vụ khác (gian lận dùng lại ảnh)."""
+    try:
+        rows = sb_select("reports", {
+            "select": "id,code,cleanup_image_hash", "cleanup_image_hash": "not.is.null",
+            "order": "created_at.desc", "limit": "500",
+        })
+    except Exception:
+        return None
+    for r in rows:
+        try:
+            if hash_distance(h, r["cleanup_image_hash"]) <= 4:
+                return r
+        except Exception:
+            continue
+    return None
+
+
 def find_nearby_open_report(lat, lng):
     params = {
         "select": "id,code,latitude,longitude",
@@ -221,7 +248,16 @@ def _ai_runtime():
     }
 
 
-def process_report_ai(report_id, prepared=None):
+def apply_photo_flags(report_id, status, parsed, flags):
+    """Ảnh bị cắm cờ nghi vấn thì không tự duyệt: chuyển sang 'Cần xem lại' cho nhân viên quyết định."""
+    if not flags or status != "Đã duyệt":
+        return status
+    note = PHOTO_FLAG_NOTE + "; ".join(flags) + ". " + str(parsed.get("natural_report", ""))
+    sb_update("reports", {"id": report_id}, {"status": "Cần xem lại", "ai_result": note.strip()})
+    return "Cần xem lại"
+
+
+def process_report_ai(report_id, prepared=None, flags=None):
     """Phân tích AI cho một báo cáo rồi lưu kết quả. KHÔNG dùng st.* nên chạy được trong luồng nền.
     Trả về trạng thái mới, hoặc None nếu báo cáo đang được xử lý ở nơi khác."""
     ai = _ai_runtime()
@@ -248,6 +284,12 @@ def process_report_ai(report_id, prepared=None):
         with ai["slots"]:
             parsed, raw_ai = analyze_image_with_cloudflare(prepared)
         status = save_ai_result(report_id, parsed, raw_ai)
+        if flags is None and row is not None and row.get("photo_flags"):
+            try:
+                flags = json.loads(row["photo_flags"])
+            except Exception:
+                flags = None
+        status = apply_photo_flags(report_id, status, parsed, flags)
 
         if status == "Đã duyệt":
             notify_telegram(f"🆕 Báo cáo mới #{report_code(report_id)} đã duyệt, đang chờ đội dọn dẹp.")
@@ -263,8 +305,8 @@ def process_report_ai(report_id, prepared=None):
             ai["in_progress"].discard(report_id)
 
 
-def start_ai_analysis_in_background(report_id, prepared):
-    threading.Thread(target=process_report_ai, args=(report_id, prepared), daemon=True).start()
+def start_ai_analysis_in_background(report_id, prepared, flags=None):
+    threading.Thread(target=process_report_ai, args=(report_id, prepared, flags), daemon=True).start()
 
 
 def _sweep_pending_reports():
@@ -308,6 +350,7 @@ def kick_pending_sweep():
 
 # ---------------- Ưu tiên nhiệm vụ cho đội dọn dẹp ----------------
 
+_VOLUME_ORDER = {"rất nhiều": 0, "nhiều": 1, "vừa": 2, "ít": 3}
 _SEV_ORDER = {"khẩn cấp": 0, "nghiêm trọng": 0, "cao": 1, "nặng": 1, "trung bình": 2, "thấp": 3, "nhẹ": 3}
 
 
@@ -321,7 +364,8 @@ def ai_json(row):
 def task_sort_key(row):
     """Khẩn cấp/nặng lên trước, cùng mức thì báo cáo cũ hơn lên trước."""
     level = str(row.get("urgency") or ai_json(row).get("urgency") or ai_json(row).get("severity") or "")
-    return (_SEV_ORDER.get(level.strip().lower(), 2), str(row.get("created_at") or ""))
+    volume = str(row.get("waste_volume") or ai_json(row).get("volume_level") or "").strip().lower()
+    return (_SEV_ORDER.get(level.strip().lower(), 2), _VOLUME_ORDER.get(volume, 2), str(row.get("created_at") or ""))
 
 
 def maps_link(row):
@@ -344,7 +388,7 @@ def sla_warning(row):
 POINTS_PER_REPORT = 5
 POINTS_PER_CLEANUP = 10
 DAILY_SCORING_CAP = 10   # mỗi tài khoản chỉ được tính điểm tối đa 10 báo cáo hợp lệ / ngày
-SCORING_STATUSES = {"Đã duyệt", "Đang dọn", "Đã dọn"}
+SCORING_STATUSES = {"Đã duyệt", "Đang dọn", "Chờ xác minh dọn", "Đã dọn"}
 
 
 def user_scores(rows):

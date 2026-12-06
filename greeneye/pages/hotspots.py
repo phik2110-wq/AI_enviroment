@@ -49,7 +49,7 @@ def page_hotspots():
 
     for row, lat, lng in points:
         status = str(row.get("status") or "Chưa rõ")
-        color = "green" if status == "Đã dọn" else ("orange" if status == "Đang dọn" else "red")
+        color = "green" if status == "Đã dọn" else ("orange" if status in ("Đang dọn", "Chờ xác minh dọn") else "red")
         code = escape(report_title(row))
         location = escape(str(row.get("location") or "Chưa có địa chỉ"))
         description = escape(str(row.get("description") or "Không có mô tả"))

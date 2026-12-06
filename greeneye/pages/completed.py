@@ -31,5 +31,8 @@ def page_completed():
                 st.write(f"✅ **Dọn xong lúc:** {format_vn_time(row.get('cleaned_at'), with_ago=False)}")
             st.write(f"📍 **Vị trí:** {row.get('location') or 'Chưa có'}")
             st.write(f"🧹 **Đội:** {row.get('assigned_team') or 'Chưa có'}")
+            check = {"tu_dong_dat": "🤖 AI xác minh tự động", "nhan_vien_dat": "👮 Nhân viên xác minh"}.get(row.get("cleanup_check"))
+            if check:
+                st.write(f"🔍 **Xác minh:** {check}")
             st.write(f"📝 **Ghi chú:** {row.get('cleanup_note') or 'Không có'}")
             show_task_map(row)

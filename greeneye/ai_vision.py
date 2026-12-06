@@ -18,6 +18,7 @@ WASTE_CATEGORIES = [
     "Nguy hại", "Hữu cơ", "Rác nổi trên nước", "Khác",
 ]
 URGENCY_LEVELS = ["Thấp", "Trung bình", "Cao", "Khẩn cấp"]
+VOLUME_LEVELS = ["Ít", "Vừa", "Nhiều", "Rất nhiều"]
 
 
 def cloudflare_configured():
@@ -185,7 +186,7 @@ QUAN TRỌNG: Phản hồi phải là MỘT JSON OBJECT DUY NHẤT.
 Không markdown, không ```json, không lời mở đầu, không lời kết.
 Dùng dấu ngoặc kép chuẩn JSON, KHÔNG dùng dấu nháy đơn kiểu Python.
 Ký tự đầu tiên phải là { và ký tự cuối cùng phải là }.
-Dùng đúng 10 khóa dưới đây.
+Dùng đúng 12 khóa dưới đây.
 
 {
   "contains_waste": false,
@@ -197,7 +198,9 @@ Dùng đúng 10 khóa dưới đây.
   "spam_reason": "Lý do không hợp lệ nếu không có rác, nếu hợp lệ thì chuỗi rỗng.",
   "dispatch_plan": "Phương án xử lý do AI tự đề xuất nếu có rác, nếu không thì chuỗi rỗng.",
   "waste_category": "Một trong: Rác sinh hoạt, Nhựa/Nilon, Xây dựng, Cồng kềnh, Nguy hại, Hữu cơ, Rác nổi trên nước, Khác. Không có rác thì chuỗi rỗng.",
-  "urgency": "Một trong: Thấp, Trung bình, Cao, Khẩn cấp (khẩn cấp khi cản trở giao thông, chất nguy hại, sát sông hoặc nhà dân). Không có rác thì chuỗi rỗng."
+  "urgency": "Một trong: Thấp, Trung bình, Cao, Khẩn cấp (khẩn cấp khi cản trở giao thông, chất nguy hại, sát sông hoặc nhà dân). Không có rác thì chuỗi rỗng.",
+  "volume_level": "Ước lượng khối lượng, một trong: Ít (vài túi, một người dọn được), Vừa (đống nhỏ, cần xe đẩy hoặc xe ba gác nhỏ), Nhiều (cần xe ba gác hoặc nhiều người), Rất nhiều (cần xe tải). Không có rác thì chuỗi rỗng.",
+  "needed_equipment": "Gợi ý ngắn dụng cụ, phương tiện, số người cần mang theo. Không có rác thì chuỗi rỗng."
 }
 
 Không dùng câu xử lý cố định. dispatch_plan phải dựa trên đúng những gì nhìn thấy.
@@ -220,6 +223,15 @@ _NEGATED_WASTE_RE = re.compile(r"\bkhong\s*(co|thay|nhin thay|phat hien|ghi nhan
 _BIN_RE = re.compile(r"\b(thung rac|xe rac|xe thu gom|xe cho rac)\b")
 
 
+def _canonical(value, options, default):
+    """Trả về giá trị chuẩn trong `options` (so khớp không phân biệt hoa thường), không có thì `default`."""
+    key = str(value or "").strip().casefold()
+    for option in options:
+        if option.casefold() == key:
+            return option
+    return default
+
+
 def normalize_ai_result(parsed):
     if not isinstance(parsed, dict):
         raise ValueError("Kết quả AI không phải object JSON.")
@@ -228,13 +240,16 @@ def normalize_ai_result(parsed):
     parsed["is_waste_amount_sufficient"] = normalize_bool(parsed.get("is_waste_amount_sufficient"))
 
     for key in ["natural_report", "waste_type", "severity", "visual_evidence",
-                "spam_reason", "dispatch_plan", "waste_category", "urgency"]:
+                "spam_reason", "dispatch_plan", "waste_category", "urgency",
+                "volume_level", "needed_equipment"]:
         parsed[key] = str(parsed.get(key, "") or "").strip()
 
-    if parsed["waste_category"] not in WASTE_CATEGORIES:
-        parsed["waste_category"] = "Khác" if parsed["contains_waste"] else ""
-    if parsed["urgency"] not in URGENCY_LEVELS:
-        parsed["urgency"] = "Trung bình" if parsed["contains_waste"] else ""
+    # Khớp không phân biệt hoa thường ("khẩn cấp" -> "Khẩn cấp"); không có rác thì để trống hết
+    contains = parsed["contains_waste"]
+    parsed["waste_category"] = _canonical(parsed["waste_category"], WASTE_CATEGORIES, "Khác") if contains else ""
+    parsed["urgency"] = _canonical(parsed["urgency"], URGENCY_LEVELS, "Trung bình") if contains else ""
+    parsed["volume_level"] = _canonical(parsed["volume_level"], VOLUME_LEVELS, "Vừa") if contains else ""
+    parsed["needed_equipment"] = parsed["needed_equipment"][:200] if contains else ""
     return parsed
 
 
@@ -286,7 +301,7 @@ def apply_safety_net(parsed, image_bytes):
             f" {parsed['visual_evidence']}" if parsed["visual_evidence"] else ""
         )
         parsed["waste_type"] = parsed["severity"] = parsed["dispatch_plan"] = ""
-        parsed["waste_category"] = parsed["urgency"] = ""
+        parsed["waste_category"] = parsed["urgency"] = parsed["volume_level"] = parsed["needed_equipment"] = ""
         notes.append("loại: ảnh màn hình/đồ họa")
     elif contains and flat and hits < 3 and not strong:
         review_reason = "ảnh giống ảnh chụp màn hình/đồ họa nhưng AI báo có rác"
@@ -334,7 +349,7 @@ Không thấy rác rõ ràng hoặc không chắc chắn => contains_waste=false
 Người/chân dung/selfie/ảnh chụp màn hình không phải rác.
 
 JSON bắt buộc có đúng các khóa:
-contains_waste, is_waste_amount_sufficient, natural_report, waste_type, severity, visual_evidence, spam_reason, dispatch_plan, waste_category, urgency.
+contains_waste, is_waste_amount_sufficient, natural_report, waste_type, severity, visual_evidence, spam_reason, dispatch_plan, waste_category, urgency, volume_level, needed_equipment.
 
 Lần trả lời trước (chỉ để tham khảo, không tin tuyệt đối):
 {text[:1200]}

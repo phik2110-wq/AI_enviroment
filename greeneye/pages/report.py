@@ -8,6 +8,8 @@ from ..accounts import current_user
 from ..config import DEFAULT_LAT, DEFAULT_LNG, MAX_IMAGE_MB, SERVICE_BOUNDS
 from ..db import storage_delete, storage_upload
 from ..images import exif_gps, image_dhash, prepare_image
+from ..photo_checks import read_exif_info, report_photo_flags
+from ..privacy import anonymize_image
 from ..maps import make_base_map
 from ..reports import (
     NEARBY_RADIUS_M, find_duplicate_image, find_nearby_open_report, insert_report,
@@ -40,7 +42,9 @@ def submit_report(user, uploaded, description, location, latitude, longitude):
         return
 
     try:
-        prepared = prepare_image(uploaded.getvalue())
+        raw = uploaded.getvalue()
+        flags = report_photo_flags(read_exif_info(raw), latitude, longitude)
+        prepared = prepare_image(raw)
         image_hash = image_dhash(prepared)
 
         dup = find_duplicate_image(image_hash)
@@ -54,6 +58,9 @@ def submit_report(user, uploaded, description, location, latitude, longitude):
                 f"(#{near.get('code') or report_code(near['id'])}). Xem tiến độ ở mục 🔎 Tra cứu báo cáo."
             )
             return
+
+        # Làm mờ khuôn mặt và biển số xe trước khi lưu ảnh (và trước khi gửi cho AI)
+        prepared, privacy_note = anonymize_image(prepared)
 
         image_path = f"reports/{uuid.uuid4()}.jpg"
         storage_upload(prepared, image_path)
@@ -69,6 +76,8 @@ def submit_report(user, uploaded, description, location, latitude, longitude):
                 latitude=latitude,
                 longitude=longitude,
                 image_hash=image_hash,
+                photo_flags=flags,
+                privacy_note=privacy_note,
             )
         except Exception:
             try:
@@ -77,7 +86,7 @@ def submit_report(user, uploaded, description, location, latitude, longitude):
                 pass
             raise
 
-        start_ai_analysis_in_background(report_id, prepared)
+        start_ai_analysis_in_background(report_id, prepared, flags)
         st.success(
             f"✅ Đã nhận báo cáo **#{report_code(report_id)}**! Hãy lưu mã này để tra cứu tiến độ "
             "ở mục 🔎 Tra cứu báo cáo. AI sẽ phân tích và chuyển cho đội dọn dẹp khi được duyệt."

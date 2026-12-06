@@ -14,7 +14,7 @@ from ..widgets import stat_cards
 
 _PILL = {
     "Đã duyệt": ("pill-ok", "✅"), "Đã dọn": ("pill-ok", "🧹"),
-    "Đang dọn": ("pill-work", "🚧"), "Cần xem lại": ("pill-work", "🔎"),
+    "Đang dọn": ("pill-work", "🚧"), "Cần xem lại": ("pill-work", "🔎"), "Chờ xác minh dọn": ("pill-work", "🧐"),
     "Đang xử lý": ("pill-wait", "⏳"), "Lỗi AI": ("pill-wait", "⚙️"),
     "Spam/Từ chối": ("pill-bad", "🚫"),
 }

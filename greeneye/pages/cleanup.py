@@ -1,24 +1,89 @@
-"""Trang đội dọn dẹp: nhận nhiệm vụ, báo cáo sau dọn."""
+"""Trang đội dọn dẹp: nhận nhiệm vụ, báo cáo sau dọn (có AI xác minh ảnh trước/sau)."""
 import datetime
 import json
 import uuid
 
 import streamlit as st
 
-from ..db import sb_update, sb_update_safe, show_stored_image, storage_delete, storage_upload
-from ..images import prepare_image
-from ..maps import show_task_map
-from ..reports import (
-    add_team_points, get_reports, mark_ai_feedback, maps_link, notify_telegram,
-    sla_warning, task_sort_key,
-)
 from ..accounts import current_user, role_gate
+from ..ai_verify import decide_cleanup, verify_cleanup
+from ..db import sb_update, sb_update_safe, show_stored_image, storage_delete, storage_upload
+from ..images import hash_distance, image_dhash, prepare_image
+from ..maps import show_task_map
+from ..photo_checks import cleanup_photo_flags, read_exif_info
+from ..privacy import anonymize_image
+from ..reports import (
+    add_team_points, find_duplicate_cleanup_image, get_reports, mark_ai_feedback, maps_link,
+    notify_telegram, sla_warning, task_sort_key,
+)
 from ..security import log_action
 from ..utils import format_vn_time, report_title
+
+_CLEANUP_COLS = ("cleanup_image_hash", "cleanup_ai_json", "cleanup_check", "cleanup_review_note")
 
 
 def _now_iso():
     return datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds")
+
+
+def _flash(kind, message):
+    st.session_state["cleanup_flash"] = (kind, message)
+
+
+def _finish_cleanup(row, code, team_name, photo, note):
+    """Kiểm tra ảnh sau dọn rồi lưu. Ảnh ổn thì tự xác nhận, nghi vấn thì chờ nhân viên xác minh."""
+    raw = photo.getvalue()
+    info = read_exif_info(raw)
+    prepared = prepare_image(raw)
+    ahash = image_dhash(prepared)
+
+    # Chặn thẳng các kiểu gian lận rõ ràng
+    if row.get("image_hash") and hash_distance(ahash, row["image_hash"]) <= 3:
+        st.error("Ảnh sau dọn giống hệt ảnh trước khi dọn. Hãy chụp lại khu vực sau khi đã dọn xong.")
+        return
+    dup = find_duplicate_cleanup_image(ahash)
+    if dup and dup.get("id") != row["id"]:
+        st.error(f"Ảnh này đã được dùng cho nhiệm vụ #{dup.get('code') or ''} trước đó. Hãy chụp ảnh mới.")
+        return
+
+    flags = cleanup_photo_flags(info, row)
+    safe, privacy = anonymize_image(prepared)  # làm mờ mặt/biển số (cả người trong đội)
+    ai = verify_cleanup(safe, row)
+    status, check, reasons = decide_cleanup(ai, flags)
+
+    path = f"cleanup/{row['id']}_{uuid.uuid4().hex}.jpg"
+    storage_upload(safe, path)
+    payload = {
+        "status": status,
+        "cleanup_image_path": path,
+        "cleanup_note": note.strip(),
+        "cleaned_at": _now_iso(),
+        "cleanup_image_hash": ahash,
+        "cleanup_ai_json": json.dumps({"ai": ai, "flags": flags, "reasons": reasons, "privacy": privacy},
+                                      ensure_ascii=False),
+        "cleanup_check": check,
+        "cleanup_review_note": None,
+    }
+    updated = sb_update_safe("reports", {"id": row["id"]}, payload, optional_keys=_CLEANUP_COLS)
+    if not updated:
+        storage_delete(path)
+        raise RuntimeError("Không cập nhật được trạng thái báo cáo trên Supabase.")
+
+    team = row.get("assigned_team") or team_name
+    if status == "Đã dọn":
+        try:
+            add_team_points(team, 10)
+        except Exception:
+            pass  # bảng xếp hạng được suy ra từ reports
+        log_action("hoàn thành dọn (AI xác nhận)", row["id"], team or "")
+        notify_telegram(f"✅ Đã dọn xong #{code} bởi {team or 'đội dọn dẹp'} (AI xác nhận).")
+        _flash("success", f"Đã hoàn thành báo cáo #{code}. AI xác nhận khu vực đã sạch.")
+    else:
+        log_action("gửi dọn dẹp chờ xác minh", row["id"], "; ".join(reasons))
+        notify_telegram(f"🧐 Cần xác minh dọn #{code} ({team or 'đội dọn dẹp'}): " + "; ".join(reasons))
+        _flash("info", f"Đã gửi báo cáo #{code}. Nhân viên sẽ xác minh trước khi tính hoàn thành. Lý do: "
+                       + "; ".join(reasons))
+    st.rerun()
 
 
 def page_cleanup_team():
@@ -26,12 +91,16 @@ def page_cleanup_team():
     if not role_gate("cleaner", "đội dọn dẹp"):
         return
 
+    flash = st.session_state.pop("cleanup_flash", None)
+    if flash:
+        (st.success if flash[0] == "success" else st.info)(flash[1])
+
     team_name = st.text_input("Tên đội / thành viên", value=(current_user() or {}).get("display_name", ""),
                               placeholder="Ví dụ: Đội Môi Trường A3", key="cleanup_team_name")
 
     approved = sorted(get_reports("Đã duyệt"), key=task_sort_key)
     st.markdown("## 📌 Nhiệm vụ chờ nhận")
-    st.caption(f"{len(approved)} nhiệm vụ đang chờ đội dọn dẹp nhận (xếp theo mức khẩn cấp).")
+    st.caption(f"{len(approved)} nhiệm vụ đang chờ đội dọn dẹp nhận (xếp theo mức khẩn cấp và khối lượng).")
 
     if approved:
         for row in approved:
@@ -54,6 +123,12 @@ def page_cleanup_team():
                             st.markdown(f"⚠️ **Mức độ:** {ai.get('severity', '') or 'Chưa xác định'}")
                             if ai.get("urgency"):
                                 st.markdown(f"🚨 **Khẩn cấp:** {ai['urgency']}")
+                            volume = row.get("waste_volume") or ai.get("volume_level")
+                            if volume:
+                                st.markdown(f"📦 **Khối lượng (AI ước lượng):** {volume}")
+                            equipment = row.get("equipment") or ai.get("needed_equipment")
+                            if equipment:
+                                st.markdown(f"🧰 **Nên mang theo:** {equipment}")
                             st.markdown(f"🚚 **Phương án:** {ai.get('dispatch_plan', '') or 'AI chưa đề xuất'}")
                         except Exception:
                             pass
@@ -85,9 +160,16 @@ def page_cleanup_team():
     else:
         st.info("Hiện chưa có nhiệm vụ mới đang chờ nhận.")
 
+    pending = get_reports("Chờ xác minh dọn")
+    if pending:
+        st.markdown("## 🧐 Đã gửi, chờ nhân viên xác minh")
+        st.caption("Các nhiệm vụ này chỉ được tính hoàn thành sau khi nhân viên xác nhận.")
+        for row in pending:
+            st.caption(f"📋 #{report_title(row)} • 👷 {row.get('assigned_team') or 'Chưa rõ'} • 📍 {row.get('location') or ''}")
+
     active = sorted(get_reports("Đang dọn"), key=task_sort_key)
     st.markdown("## 🧹 Báo cáo sau dọn dẹp")
-    st.caption("Mỗi báo cáo được đặt trong một khung riêng để không bị rối khi có nhiều nhiệm vụ.")
+    st.caption("Chụp ảnh khu vực SAU khi dọn. AI sẽ so với ảnh ban đầu; ảnh rõ ràng, đúng nơi thì được duyệt ngay.")
 
     if not active:
         st.info("Chưa có nhiệm vụ đang dọn. Hãy bấm 'Nhận nhiệm vụ' ở phía trên.")
@@ -107,6 +189,8 @@ def page_cleanup_team():
                 f"👷 Đội phụ trách: {row.get('assigned_team') or 'Chưa xác định'}  •  "
                 f"📍 {row.get('location') or 'Chưa có vị trí'}"
             )
+            if row.get("cleanup_review_note"):
+                st.error(f"❌ Nhân viên trả về: {row['cleanup_review_note']}. Hãy dọn lại và chụp ảnh mới.")
             warning = sla_warning(row)
             if warning:
                 st.warning(warning)
@@ -133,26 +217,8 @@ def page_cleanup_team():
                         st.error("Cần tải ảnh sau khi dọn.")
                     else:
                         try:
-                            prepared = prepare_image(cleanup_photo.getvalue())
-                            cleanup_path = f"cleanup/{row['id']}_{uuid.uuid4().hex}.jpg"
-                            storage_upload(prepared, cleanup_path)
-                            updated = sb_update("reports", {"id": row["id"]}, {
-                                "status": "Đã dọn",
-                                "cleanup_image_path": cleanup_path,
-                                "cleanup_note": cleanup_note.strip(),
-                                "cleaned_at": _now_iso(),
-                            })
-                            if not updated:
-                                storage_delete(cleanup_path)
-                                raise RuntimeError("Không cập nhật được trạng thái báo cáo trên Supabase.")
-                            try:
-                                add_team_points(row.get("assigned_team") or team_name, 10)
-                            except Exception:
-                                pass  # bảng xếp hạng được suy ra từ reports
-                            log_action("hoàn thành dọn", row["id"], row.get("assigned_team") or "")
-                            notify_telegram(f"✅ Đã dọn xong #{code} bởi {row.get('assigned_team') or 'đội dọn dẹp'}.")
-                            st.success(f"Đã hoàn thành báo cáo #{code}.")
-                            st.rerun()
+                            with st.spinner("AI đang kiểm tra ảnh sau dọn..."):
+                                _finish_cleanup(row, code, team_name, cleanup_photo, cleanup_note)
                         except Exception as exc:
                             st.error(f"Lỗi: {exc}")
             st.markdown("#### 📍 Vị trí nhiệm vụ")
