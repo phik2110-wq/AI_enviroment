@@ -54,3 +54,10 @@ export async function currentUser() {
 }
 export const hasRole = (user, min) => !!user && ROLE_ORDER[user.role] >= ROLE_ORDER[min];
 export { update };
+
+export async function requireRole(min) {
+  const user = await currentUser();
+  if (!user) return { error: { status: 401, message: 'Bạn cần đăng nhập.' } };
+  if (!hasRole(user, min)) return { error: { status: 403, message: 'Bạn không đủ quyền cho khu vực này.' } };
+  return { user };
+}

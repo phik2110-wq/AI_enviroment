@@ -21,7 +21,7 @@ export async function imageDhash(buf) {
   return bits.toString(16).padStart(16, '0');
 }
 
-async function cfRequest(prompt, imageBuf, attempts = 2) {
+export async function cfRequest(prompt, imageBuf, attempts = 2, maxTokens = 700) {
   const token = process.env.CLOUDFLARE_AUTH_TOKEN || process.env.CLOUDFLARE_API_TOKEN;
   const url = `https://api.cloudflare.com/client/v4/accounts/${process.env.CLOUDFLARE_ACCOUNT_ID}/ai/run/${MODEL}`;
   let last;
@@ -29,7 +29,7 @@ async function cfRequest(prompt, imageBuf, attempts = 2) {
     try {
       const res = await fetch(url, {
         method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ prompt, image: 'data:image/jpeg;base64,' + imageBuf.toString('base64'), max_tokens: 700, temperature: 0 }),
+        body: JSON.stringify({ prompt, image: 'data:image/jpeg;base64,' + imageBuf.toString('base64'), max_tokens: maxTokens, temperature: 0 }),
         signal: AbortSignal.timeout(40000),
       });
       const data = await res.json().catch(() => ({}));
@@ -64,7 +64,7 @@ export function extractJson(text) {
   }
   throw new Error('AI trả về nội dung không đúng JSON: ' + cleaned.slice(0, 300));
 }
-const bool = (v) => (typeof v === 'string' ? ['true', '1', 'yes', 'có', 'co', 'đúng'].includes(v.trim().toLowerCase()) : !!v);
+export const bool = (v) => (typeof v === 'string' ? ['true', '1', 'yes', 'có', 'co', 'đúng'].includes(v.trim().toLowerCase()) : !!v);
 const canon = (v, opts, def) => opts.find((o) => o.toLowerCase() === String(v || '').trim().toLowerCase()) || def;
 
 function normalize(p) {

@@ -60,3 +60,29 @@ export function badgeFor(points) {
   for (const [need, label] of B) if (points >= need) out = label;
   return out;
 }
+export const BADGES = [[0, '🌱', 'Người mới'], [20, '🌿', 'Người giữ sạch'], [50, '🥇', 'Công dân tích cực'], [100, '💎', 'Chiến binh xanh']];
+export function badgeProgress(points) {
+  for (const [need, , label] of BADGES) if (points < need) return [Math.floor((points / need) * 100), need - points, label];
+  return [100, 0, null];
+}
+
+export const MANAGE_ROLE = { 'Đã duyệt': 'cleaner', 'Đang dọn': 'cleaner', 'Đã dọn': 'cleaner', 'Chờ xác minh dọn': 'cleaner', 'Cần xem lại': 'staff', 'Spam/Từ chối': 'staff', 'Đang xử lý': 'admin', 'Lỗi AI': 'admin' };
+export const parseJson = (t) => { try { return JSON.parse(t || '{}') || {}; } catch { return {}; } };
+export const fmtVN = (s) => (s ? new Date(s).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' }) : 'Chưa rõ');
+export const mapsLink = (r) => (r.latitude == null || r.longitude == null ? '' : `https://www.google.com/maps/dir/?api=1&destination=${r.latitude},${r.longitude}`);
+export function waitLabel(r) {
+  const t = new Date(r.claimed_at || r.created_at).getTime();
+  if (!t) return '';
+  const m = Math.floor((Date.now() - t) / 60000);
+  if (m < 1) return '⏱️ Vừa gửi';
+  if (m < 60) return `⏱️ Đã chờ ${m} phút`;
+  const h = Math.floor(m / 60);
+  if (h < 24) return `⏱️ Đã chờ ${h} giờ` + (m % 60 ? ` ${m % 60} phút` : '');
+  return `⏱️ Đã chờ ${Math.floor(h / 24)} ngày ${h % 24} giờ`;
+}
+const SEV = { 'khẩn cấp': 0, cao: 1, 'trung bình': 2, thấp: 3 }, VOLS = { 'rất nhiều': 0, nhiều: 1, vừa: 2, ít: 3 };
+export function taskSort(a, b) {
+  const k = (r) => { const ai = parseJson(r.ai_raw_json); const lv = String(r.urgency || ai.urgency || ai.severity || '').trim().toLowerCase(); const vo = String(r.waste_volume || ai.volume_level || '').trim().toLowerCase(); return [SEV[lv] ?? 2, VOLS[vo] ?? 2, String(r.created_at || '')]; };
+  const x = k(a), y = k(b);
+  return x[0] - y[0] || x[1] - y[1] || (x[2] < y[2] ? -1 : x[2] > y[2] ? 1 : 0);
+}
