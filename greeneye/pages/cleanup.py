@@ -14,7 +14,7 @@ from ..photo_checks import cleanup_photo_flags, read_exif_info
 from ..privacy import anonymize_image
 from ..reports import (
     add_team_points, find_duplicate_cleanup_image, get_reports, mark_ai_feedback, maps_link,
-    notify_telegram, sla_warning, task_sort_key,
+    notify_telegram, task_sort_key, wait_label,
 )
 from ..security import log_action
 from ..utils import format_vn_time, report_title
@@ -114,6 +114,7 @@ def page_cleanup_team():
                 cols = st.columns([0.95, 1.05])
                 with cols[0]:
                     st.markdown(f"**🕒 Gửi lúc**  \n{format_vn_time(row.get('created_at'))}")
+                    st.caption(f"{wait_label(row)} • Nhận sớm, dọn nhanh nhất có thể.")
                     st.markdown(f"**📍 Địa điểm**  \n{row.get('location') or 'Chưa có địa chỉ'}")
                     st.markdown(f"**📝 Nội dung**  \n{row.get('description') or 'Không có mô tả'}")
                     if row.get("ai_raw_json"):
@@ -191,9 +192,7 @@ def page_cleanup_team():
             )
             if row.get("cleanup_review_note"):
                 st.error(f"❌ Nhân viên trả về: {row['cleanup_review_note']}. Hãy dọn lại và chụp ảnh mới.")
-            warning = sla_warning(row)
-            if warning:
-                st.warning(warning)
+            st.info(f"{wait_label(row)} • Hãy dọn nhanh nhất có thể.")
             if maps_link(row):
                 st.link_button("🧭 Chỉ đường (Google Maps)", maps_link(row), use_container_width=True)
 

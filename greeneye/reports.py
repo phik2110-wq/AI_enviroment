@@ -23,7 +23,6 @@ PENDING_AI_GRACE_SECONDS = 120
 PENDING_SWEEP_INTERVAL = 60
 PENDING_SWEEP_BATCH = 3
 NEARBY_RADIUS_M = 30
-SLA_HOURS = 48
 
 # Các cột thêm bởi file upgrade_schema.sql; thiếu cột thì app vẫn chạy bình thường.
 OPTIONAL_REPORT_COLUMNS = ("code", "image_hash", "waste_category", "urgency", "ai_feedback", "claimed_at",
@@ -374,13 +373,21 @@ def maps_link(row):
     return f"https://www.google.com/maps/dir/?api=1&destination={row['latitude']},{row['longitude']}"
 
 
-def sla_warning(row):
+def wait_label(row):
+    """Thời gian báo cáo đã chờ (không nêu mốc hạn xử lý): đội dọn dẹp xử lý nhanh nhất có thể."""
     from .utils import parse_iso_datetime
     dt = parse_iso_datetime(row.get("claimed_at") or row.get("created_at"))
     if not dt:
         return ""
-    hours = (datetime.datetime.now(datetime.timezone.utc) - dt).total_seconds() / 3600
-    return f"⏰ Quá hạn xử lý {int(hours - SLA_HOURS)} giờ (hạn {SLA_HOURS} giờ)" if hours > SLA_HOURS else ""
+    minutes = int((datetime.datetime.now(datetime.timezone.utc) - dt).total_seconds() // 60)
+    if minutes < 1:
+        return "⏱️ Vừa gửi"
+    if minutes < 60:
+        return f"⏱️ Đã chờ {minutes} phút"
+    hours, mins = divmod(minutes, 60)
+    if hours < 24:
+        return f"⏱️ Đã chờ {hours} giờ" + (f" {mins} phút" if mins else "")
+    return f"⏱️ Đã chờ {hours // 24} ngày {hours % 24} giờ"
 
 
 # ---------------- Điểm thưởng theo tài khoản ----------------

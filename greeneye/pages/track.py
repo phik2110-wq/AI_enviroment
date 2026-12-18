@@ -75,6 +75,8 @@ def page_track():
             "Cần xem lại": "Nhân viên đang xem lại ảnh của bạn.",
         }
         st.info(notes.get(status, status))
+    if status in ("Đang xử lý", "Đã duyệt", "Đang dọn"):
+        st.caption("🌱 Đội dọn dẹp sẽ xử lý nhanh nhất có thể. Bạn có thể quay lại tra cứu bằng mã này bất cứ lúc nào.")
     if status == "Chờ xác minh dọn":
         st.info("Đội dọn dẹp đã báo dọn xong, đang chờ nhân viên xác minh.")
     if status == "Đã dọn":
