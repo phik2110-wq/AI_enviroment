@@ -14,7 +14,7 @@ const COMMON = new Set(['123456', '1234567', '12345678', '123456789', '111111', 
 const MIN = {
   claim: 'cleaner', not_waste: 'cleaner',
   review_ok: 'staff', review_no: 'staff', delete: 'staff', spam_approve: 'staff', spam_delete_all: 'staff', reanalyze: 'staff', verify_ok: 'staff', verify_no: 'staff',
-  set_role: 'admin', reset_password: 'admin', set_active: 'admin', retry: 'admin', agree: 'admin', reset_db: 'admin',
+  fb_done: 'admin', fb_delete: 'admin', set_role: 'admin', reset_password: 'admin', set_active: 'admin', retry: 'admin', agree: 'admin', reset_db: 'admin',
 };
 
 export async function POST(req) {
@@ -87,6 +87,13 @@ export async function POST(req) {
         });
         const d = await res.json().catch(() => ({}));
         return res.ok && d.success ? out(true, 'Đã gửi xác nhận model thành công.') : out(false, JSON.stringify(d).slice(0, 400));
+      }
+      case 'fb_done':
+        await update('feedbacks', { id }, { status: 'Đã xử lý' }); await logAction(actor, 'đã xử lý phản ánh', id); return out(true, 'Đã đánh dấu đã xử lý.');
+      case 'fb_delete': {
+        const [row] = await select('feedbacks', { select: 'image_path', id: `eq.${id}`, limit: '1' });
+        if (row?.image_path) { try { await storageDelete(row.image_path); } catch {} }
+        await remove('feedbacks', { id }); await logAction(actor, 'xóa phản ánh', id); return out(true, 'Đã xóa phản ánh.');
       }
       case 'set_role': {
         const uname = String(b.username || '').trim().toLowerCase();

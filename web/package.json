@@ -2,7 +2,13 @@
   "name": "greeneye-web",
   "version": "1.0.0",
   "private": true,
-  "scripts": { "dev": "next dev", "build": "next build", "start": "next start" },
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "prebuild": "node scripts/copy-logo.mjs",
+    "predev": "node scripts/copy-logo.mjs"
+  },
   "dependencies": {
     "leaflet": "^1.9.4",
     "next": "^15.1.0",

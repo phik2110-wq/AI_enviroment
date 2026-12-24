@@ -5,6 +5,35 @@ import RoleGate from '@/components/RoleGate';
 import { api } from '@/lib/client';
 import { fmtVN, ROLE_LABELS } from '@/lib/util';
 
+function Feedbacks({ act }) {
+  const [d, setD] = useState(null); const [onlyNew, setOnlyNew] = useState(true);
+  useEffect(() => { api('/api/manage/feedback').then(setD); }, []);
+  async function run(body) { await act(body); setD(await api('/api/manage/feedback')); }
+  if (!d) return <p className="muted">Đang tải phản ánh...</p>;
+  if (d.missing) return <div className="alert info">Chưa có bảng <code>feedbacks</code>. Hãy chạy file <code>feedbacks_schema.sql</code> trong Supabase SQL Editor.</div>;
+  const items = d.items || [], newCount = items.filter((r) => r.status === 'Mới').length;
+  const shown = onlyNew ? items.filter((r) => r.status === 'Mới') : items;
+  return (
+    <>
+      <div className="muted">Tổng {items.length} phản ánh gần nhất • {newCount} phản ánh mới.</div>
+      <label style={{ display: 'flex', gap: 8, alignItems: 'center' }}><input type="checkbox" style={{ width: 'auto', margin: 0 }} checked={onlyNew} onChange={(e) => setOnlyNew(e.target.checked)} /> Chỉ hiện phản ánh mới</label>
+      {shown.length === 0 ? <div className="alert ok">Không có phản ánh nào cần xử lý.</div> : shown.map((r) => (
+        <div className="cleanup-report-card" key={r.id}>
+          <b>{r.category}</b> • {r.status}
+          <div className="small">👤 {r.sender_name || 'Ẩn danh'} • 🕒 {fmtVN(r.created_at)}{r.page_name ? ` • 📍 ${r.page_name}` : ''}</div>
+          <p style={{ whiteSpace: 'pre-wrap' }}>{r.message}</p>
+          {r.contact && <div className="small">📞 Liên hệ: {r.contact}</div>}
+          {r.image_path && <img className="preview" src={r.image_url} alt="Ảnh đính kèm" />}
+          <div className="cols2">
+            {r.status === 'Mới' ? <button className="btn primary" onClick={() => run({ action: 'fb_done', id: r.id })}>✅ Đã xử lý</button> : <span />}
+            <button className="btn ghost" onClick={() => confirm('Xóa phản ánh này?') && run({ action: 'fb_delete', id: r.id })}>🗑️ Xóa</button>
+          </div>
+        </div>
+      ))}
+    </>
+  );
+}
+
 const ICONS = { user: '👤', cleaner: '🧹', staff: '🛡️', admin: '👑' };
 
 function Page() {
@@ -71,6 +100,9 @@ function Page() {
       {d.audit.length === 0 ? <div className="small">Chưa có thao tác nào được ghi lại.</div> : d.audit.map((r) => (
         <div className="small" key={r.id}>🕒 {fmtVN(r.created_at)} • 👤 {r.actor} • <b>{r.action}</b> {r.target || ''} {r.detail || ''}</div>
       ))}
+
+      <h2>📨 Phản ánh & báo lỗi từ người dùng</h2>
+      <Feedbacks act={act} />
 
       <h2>📊 Thống kê</h2><div>Tổng số bản ghi: <b>{d.total}</b></div>
 

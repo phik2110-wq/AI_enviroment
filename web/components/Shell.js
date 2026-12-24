@@ -11,7 +11,7 @@ const ROLE_LABELS = { user: 'Người dân', cleaner: 'Đội dọn dẹp', staf
 const ORDER = { user: 0, cleaner: 1, staff: 2, admin: 3 };
 // [href, nhãn, vai trò tối thiểu]
 const GROUPS = [
-  ['👤 Người dân', 'Gửi và theo dõi phản ánh', 'green', [['/report', '📷  Gửi báo cáo', 'user'], ['/track', '🔎  Tra cứu báo cáo', 'user'], ['/profile', '🏅  Tài khoản & điểm của tôi', 'user']]],
+  ['👤 Người dân', 'Gửi báo cáo, hỏi AI, góp ý', 'green', [['/report', '📷  Gửi báo cáo', 'user'], ['/track', '🔎  Tra cứu báo cáo', 'user'], ['/chat', '💬  Chat với AI về các loại rác', 'user'], ['/feedback', '📝  Phản ánh & báo lỗi', 'user'], ['/profile', '🏅  Tài khoản & điểm của tôi', 'user']]],
   ['🧹 Đội dọn dẹp', 'Nhận và hoàn thành nhiệm vụ', 'amber', [['/cleanup', '🧹  Đội dọn dẹp nhận nhiệm vụ', 'cleaner'], ['/completed', '✅  Danh sách đã dọn', 'cleaner']]],
   ['📊 Theo dõi', 'Bản đồ, xếp hạng, số liệu', 'blue', [['/hotspots', '🗺️  Bản đồ điểm nóng', 'user'], ['/leaderboard', '🏆  Bảng xếp hạng tích điểm', 'user'], ['/stats', '📈  Thống kê & xuất Excel', 'cleaner']]],
   ['🛡️ Nhân viên', 'Kiểm duyệt và quản trị', 'gray', [['/spam', '🛡️  Báo cáo Spam & Xóa', 'staff'], ['/admin', '⚙️  Reset & Cài đặt AI', 'admin']]],
@@ -21,12 +21,20 @@ export default function Shell({ children }) {
   const path = usePathname();
   const [me, setMe] = useState(undefined);
   const [stats, setStats] = useState(null);
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(null); // null = chưa xác định (đang chọn theo cỡ màn hình)
   useEffect(() => {
     fetch('/api/me').then((r) => r.json()).then((d) => setMe(d.user ? d : null)).catch(() => setMe(null));
     fetch('/api/stats').then((r) => r.json()).then(setStats).catch(() => {});
   }, []);
-  useEffect(() => setOpen(false), [path]);
+  const isDesktop = () => window.matchMedia('(min-width: 901px)').matches;
+  useEffect(() => { // máy tính: mặc định mở (nhớ lựa chọn); điện thoại: mặc định đóng
+    if (isDesktop()) { let v = true; try { v = localStorage.getItem('ge_menu') !== 'closed'; } catch {} setOpen(v); } else setOpen(false);
+  }, []);
+  useEffect(() => { if (!isDesktop()) setOpen(false); }, [path]); // điện thoại: chọn mục xong tự đóng menu
+  function toggle() {
+    const next = !open; setOpen(next);
+    if (isDesktop()) { try { localStorage.setItem('ge_menu', next ? 'open' : 'closed'); } catch {} }
+  }
 
   const user = me?.user;
   const [pct, missing, next] = badgeProgress(me?.points || 0);
@@ -34,13 +42,13 @@ export default function Shell({ children }) {
 
   return (
     <MeContext.Provider value={me}>
-      <button className="menu-toggle" onClick={() => setOpen(!open)} aria-label="Mở menu">{open ? '‹' : '›'}</button>
+      <button className="menu-toggle" onClick={toggle} aria-label={open ? 'Đóng menu' : 'Mở menu'} title={open ? 'Đóng menu' : 'Mở menu'}>{open ? '‹' : '›'}</button>
       {open && <div className="overlay" onClick={() => setOpen(false)} />}
-      <div className="shell">
+      <div className={'shell' + (open === false ? ' collapsed' : '')}>
         <aside className={'sidebar' + (open ? ' open' : '')}>
           <div className="sidebar-brand">
             <div className="sidebar-brand-row">
-              <img className="sidebar-logo-img" src="/logo.png" alt="Urban GreenEye AI" onError={(e) => { const d = document.createElement("div"); d.className = "sidebar-logo"; d.textContent = "UG"; e.currentTarget.replaceWith(d); }} />
+              <img className="sidebar-logo-img" src="/logo.png" alt="Urban GreenEye AI" onError={(e) => { const t = e.currentTarget; if (!t.dataset.fb) { t.dataset.fb = '1'; t.src = 'https://raw.githubusercontent.com/phik2110-wq/AI_enviroment/main/logo.png'; } else { const d = document.createElement('div'); d.className = 'sidebar-logo'; d.textContent = 'UG'; t.replaceWith(d); } }} />
               <div><div className="sidebar-brand-title">Urban GreenEye AI</div><div className="sidebar-brand-sub">Mắt Xanh Đô Thị</div></div>
             </div>
           </div>
